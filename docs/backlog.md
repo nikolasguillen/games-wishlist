@@ -70,6 +70,21 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - *Already signed in:* the owner says a signed-in user should never reach the first-launch flow, so no special case is planned.
   - *Spec:* dropping Skip reverses a deliberate requirement (FR-004), so this needs its own spec.
 
+### Minimum score slider to filter search results
+- **Added:** 2026-11-09
+- **Why:** hide low-rated games when searching, without having to sort by rating and scroll to find where the good ones end
+- **Scope:**
+  - A single-thumb slider that sets a minimum score, placed inside the existing filter bottom sheet, so it follows the sheet's Apply flow and updates its match count.
+  - The score is the one the cards already show (`Game.getDisplayRating()` in `core/ui/.../mapper/GameUiMapper.kt`: the Metacritic score when present, otherwise the rounded IGDB rating, otherwise 0).
+  - Games with no rating (display rating 0) are hidden whenever the minimum is above 0.
+  - Applies to game results only; developer and character results have no score and are untouched.
+  - Does not add a data source and does not change the sort order.
+- **Where:** `feature/search`: `SearchViewModel.kt` (`filterGames`, `calculateMatchCount`, `applyBottomSheetFilters`), `components/SearchFilterBottomSheet.kt`, and the `FilterBottomSheetState` and `GameFilterUiModel` models. Search filtering is client-side over `contentState.allGames`, so `core:network`, `core:data` and `core:database` should not need changes (to be confirmed).
+- **Notes:**
+  - `GameFilterUiModel` only models id-based multi-select chips (platform, genre, game type) with a `selected` flag, so a range value does not fit it. The slider needs its own field in `FilterBottomSheetState` and the filter state, not a new `GameFilterUiModel` subtype.
+  - The wide-window search layout (`WideSearchLayout.kt`, `WideSearchPanel.kt`) may need the same control.
+  - The slider needs strings in `strings.xml`, and the value formatting belongs in the ViewModel or a mapper, not in the composable.
+
 ## Tech debt
 
 ## Improvements
