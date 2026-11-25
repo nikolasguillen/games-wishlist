@@ -17,13 +17,6 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 - **Expected / Actual:** expected: the notification card appears for a game saved in any list; actual: it appears only if the game is in the default wishlist or has a status or priority
 - **Hypothesis:** the `Game` model carries no flag for non-default list membership, so the gate cannot see it (unverified; the mapper's KDoc says the same). The eligibility check in `SyncReleaseNotificationsUseCase` already covers every list
 
-### Mouse wheel does not scroll in Discover (and maybe other screens)
-- **Added:** 2026-11-03
-- **Where:** the Discover feed in `feature/search`; other screens may be affected and are not identified
-- **Platform:** Desktop
-- **Expected / Actual:** `specs/020-desktop-app/spec.md:74` requires list-like screens to scroll with the wheel or trackpad; Discover does not
-- **Hypothesis:** Discover shelves scroll sideways, and a wheel only moves the vertical axis (unverified)
-
 ## Features
 
 ### Upcoming releases widget
