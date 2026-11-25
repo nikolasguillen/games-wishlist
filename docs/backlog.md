@@ -9,14 +9,6 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 
 ## Bugs
 
-### Release notification card hidden for games saved only in a non-default list
-- **Added:** 2026-11-03
-- **Where:** `feature/game-detail/.../mapper/GameDetailUiMapper.kt:188` (`Game.isSaved`, feeds `isNotificationAvailable`), shown in `components/GameDetailSuccessContent.kt:165`
-- **Platform:** all
-- **Steps:** save a game to a list that is not the default wishlist, with no status or priority, then open its detail
-- **Expected / Actual:** expected: the notification card appears for a game saved in any list; actual: it appears only if the game is in the default wishlist or has a status or priority
-- **Hypothesis:** the `Game` model carries no flag for non-default list membership, so the gate cannot see it (unverified; the mapper's KDoc says the same). The eligibility check in `SyncReleaseNotificationsUseCase` already covers every list
-
 ## Features
 
 ### Upcoming releases widget

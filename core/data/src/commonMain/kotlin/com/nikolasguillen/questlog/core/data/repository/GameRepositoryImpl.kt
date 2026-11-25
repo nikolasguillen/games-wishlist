@@ -616,9 +616,10 @@ internal class GameRepositoryImpl(
     override fun observeGameDetail(id: Int): Flow<Game?> {
         return combine(
             gameDao.observeGameById(id),
-            gameDao.observeGameIdsInDefaultList()
-        ) { entity, wishlistIds ->
-            entity?.toGame()?.copy(isWishlisted = id in wishlistIds)
+            gameDao.observeGameIdsInDefaultList(),
+            gameDao.getListIdsForGame(id)
+        ) { entity, wishlistIds, listIds ->
+            entity?.toGame()?.copy(isWishlisted = id in wishlistIds, isInAnyList = listIds.isNotEmpty())
         }
     }
 

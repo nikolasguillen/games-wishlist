@@ -179,14 +179,13 @@ private fun Game.toPersonalUiModel(now: Instant): GameDetailPersonalUiModel {
 }
 
 /**
- * Mirrors [com.nikolasguillen.questlog.core.database.dao.GameDao.getSavedGames]'s predicate as closely as
- * a single [Game] allows: in the default wishlist, or carrying a status or a priority. A game that is only
- * in a non-default list has no signal of that on this model -- [isNotificationAvailable] is a display gate
- * only, and [com.nikolasguillen.questlog.core.domain.usecase.notification.SyncReleaseNotificationsUseCase]
- * (working off the full saved-games query) is the actual eligibility enforcement.
+ * Mirrors [com.nikolasguillen.questlog.core.database.dao.GameDao.getSavedGames]'s predicate: in any list
+ * (the default wishlist included), or carrying a status or a priority. This is the same set
+ * [com.nikolasguillen.questlog.core.domain.usecase.notification.SyncReleaseNotificationsUseCase] works off,
+ * so the card is offered for exactly the games that can be scheduled.
  */
 private val Game.isSaved: Boolean
-    get() = isWishlisted || status != null || priority != null
+    get() = isInAnyList || status != null || priority != null
 
 /**
  * Formats a per-platform release date, respecting [precision] instead of always showing a full day+month+

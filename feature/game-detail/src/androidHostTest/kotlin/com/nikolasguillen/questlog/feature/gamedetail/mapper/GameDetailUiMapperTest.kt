@@ -179,10 +179,31 @@ class GameDetailUiMapperTest {
             id = 1,
             name = "Cindergate",
             isWishlisted = true,
+            isInAnyList = true,
             releaseDates = listOf(exactPcDate("2026-09-22"))
         )
 
         assertTrue(game.toUiModel(isNotificationEnabled = false, now = now).isNotificationAvailable)
+    }
+
+    @Test
+    fun `a game saved only in a non-default list can get a reminder`() {
+        val game = Game(
+            id = 1,
+            name = "Cindergate",
+            isWishlisted = false,
+            isInAnyList = true,
+            releaseDates = listOf(exactPcDate("2026-09-22"))
+        )
+
+        assertTrue(game.toUiModel(isNotificationEnabled = false, now = now).isNotificationAvailable)
+    }
+
+    @Test
+    fun `a game in no list with no status or priority cannot get a reminder`() {
+        val game = Game(id = 1, name = "Cindergate", releaseDates = listOf(exactPcDate("2026-09-22")))
+
+        assertFalse(game.toUiModel(isNotificationEnabled = false, now = now).isNotificationAvailable)
     }
 
     @Test
@@ -191,6 +212,7 @@ class GameDetailUiMapperTest {
             id = 1,
             name = "Cindergate",
             isWishlisted = true,
+            isInAnyList = true,
             releaseDates = listOf(exactPcDate("2026-09-21"))
         )
 

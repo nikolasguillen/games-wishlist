@@ -21,6 +21,8 @@ package com.nikolasguillen.questlog.core.model
  * @property publishers Companies responsible for publishing the title.
  * @property developers Studio(s) that developed the game.
  * @property engines Game engines used (e.g., Unreal Engine).
+ * @property isInAnyList Whether the game belongs to at least one list, the default wishlist or any other.
+ * Derived, like [isWishlisted], and only filled by the detail read; every other read leaves it `false`.
  * @property gameType The classification of the game (e.g., Main Game, DLC, Remake).
  * @property notes User-provided personal notes about the game.
  * @property priority User-defined priority for acquiring or playing the game.
@@ -48,6 +50,7 @@ data class Game(
     val developers: List<Company> = emptyList(),
     val engines: List<Engine> = emptyList(),
     val isWishlisted: Boolean = false,
+    val isInAnyList: Boolean = false,
     val gameType: GameType = GameType.MAIN_GAME,
     val notes: String = "",
     val priority: Priority? = null,
