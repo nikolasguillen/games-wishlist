@@ -616,10 +616,11 @@ internal class GameRepositoryImpl(
     override fun observeGameDetail(id: Int): Flow<Game?> {
         return combine(
             gameDao.observeGameById(id),
-            gameDao.observeGameIdsInDefaultList(),
-            gameDao.getListIdsForGame(id)
-        ) { entity, wishlistIds, listIds ->
-            entity?.toGame()?.copy(isWishlisted = id in wishlistIds, isInAnyList = listIds.isNotEmpty())
+            gameDao.getListIdsForGame(id),
+            listDao.observeDefaultListId()
+        ) { entity, listIds, defaultListId ->
+            // Both flags come from the same membership list, so a wishlisted game is always in a list.
+            entity?.toGame()?.copy(isWishlisted = defaultListId in listIds, isInAnyList = listIds.isNotEmpty())
         }
     }
 

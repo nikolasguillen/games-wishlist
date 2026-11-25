@@ -28,11 +28,12 @@ import org.junit.Test
 class GameRepositoryImplObserveGameDetailTest {
 
     private val gameDao = mockk<GameDao>(relaxed = true)
+    private val listDao = mockk<ListDao>(relaxed = true)
 
     private val repository = GameRepositoryImpl(
         apiService = mockk<IgdbApiService>(relaxed = true),
         gameDao = gameDao,
-        listDao = mockk<ListDao>(relaxed = true),
+        listDao = listDao,
         platformDao = mockk<PlatformDao>(relaxed = true),
         searchHistoryDao = mockk<SearchHistoryDao>(relaxed = true),
         discoverCacheDao = mockk<DiscoverCacheDao>(relaxed = true),
@@ -40,7 +41,7 @@ class GameRepositoryImplObserveGameDetailTest {
         coverImageStorage = mockk<WishlistCoverImageStorage>(relaxed = true)
     )
 
-    private fun stub(defaultListGameIds: List<Int>, listIds: List<Long>) {
+    private fun stub(defaultListId: Long, listIds: List<Long>) {
         every { gameDao.observeGameById(1) } returns flowOf(
             GameWithAllDetails(
                 game = GameEntity(
@@ -52,13 +53,13 @@ class GameRepositoryImplObserveGameDetailTest {
                 relatedGames = emptyList(), engines = emptyList(), artworks = emptyList()
             )
         )
-        every { gameDao.observeGameIdsInDefaultList() } returns flowOf(defaultListGameIds)
+        every { listDao.observeDefaultListId() } returns flowOf(defaultListId)
         every { gameDao.getListIdsForGame(1) } returns flowOf(listIds)
     }
 
     @Test
     fun `a game only in a non-default list is in a list but not wishlisted`() = runTest {
-        stub(defaultListGameIds = emptyList(), listIds = listOf(5L))
+        stub(defaultListId = 7L, listIds = listOf(5L))
 
         val game = repository.observeGameDetail(1).first()!!
 
@@ -68,7 +69,7 @@ class GameRepositoryImplObserveGameDetailTest {
 
     @Test
     fun `a game in the default list is both wishlisted and in a list`() = runTest {
-        stub(defaultListGameIds = listOf(1), listIds = listOf(7L))
+        stub(defaultListId = 7L, listIds = listOf(7L))
 
         val game = repository.observeGameDetail(1).first()!!
 
@@ -77,8 +78,20 @@ class GameRepositoryImplObserveGameDetailTest {
     }
 
     @Test
+    fun `changing the default list moves the wishlisted flag`() = runTest {
+        stub(defaultListId = 5L, listIds = listOf(5L))
+        assertTrue(repository.observeGameDetail(1).first()!!.isWishlisted)
+
+        stub(defaultListId = 7L, listIds = listOf(5L))
+        val game = repository.observeGameDetail(1).first()!!
+
+        assertFalse(game.isWishlisted)
+        assertTrue(game.isInAnyList)
+    }
+
+    @Test
     fun `a game in no list is neither`() = runTest {
-        stub(defaultListGameIds = emptyList(), listIds = emptyList())
+        stub(defaultListId = 7L, listIds = emptyList())
 
         val game = repository.observeGameDetail(1).first()!!
 
