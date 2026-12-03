@@ -6,23 +6,24 @@
 
 ## Summary
 
-On first launch the welcome flow gains a last page that signs the user in to the cloud backup with the platform's
-provider. "Skip" disappears from every page. The way out when sign-in fails (cancelled, an error, offline, no usable
-account) is an explained "Continue without an account" next to the provider button, which is the retry. A successful
-sign-in records the flow as completed at once. If the account has a backup, the page tells the user it can be restored
-from Settings → Account & backup and waits for "Get started". Otherwise the flow closes. A replay from Settings is
-unchanged: no sign-in page, and Skip everywhere.
+On first launch the welcome flow gains a sign-in page as its **second** page, so a restored backup can pre-fill the
+platform step. "Skip" disappears from every page. Signing in with an account that has a backup restores it
+automatically, with no confirmation and no "start fresh" choice, and the tour carries on. "Continue without an
+account" only advances to the next page, so the tour is never cut short. A cancel, an error, being offline or a failed
+restore can never block the user. A replay from Settings is unchanged: no sign-in page, and Skip everywhere.
 
 Approach:
 - `OnboardingRoute` becomes `data class OnboardingRoute(val firstLaunch: Boolean)`, and the flag is passed to
   `OnboardingViewModel` as its first constructor parameter (R1).
-- `OnboardingPage.SignIn` is added and appended by `buildOnboardingPages` on first launch only (R2).
-- A `SignInStepState` machine lives in `OnboardingUiState`, along with `canSkip` and `signInProvider` (R3, R4).
-- The bottom bar gets a `showPrimaryAction` flag (R6).
+- `OnboardingPage.SignIn` is added by `buildOnboardingPages` after Welcome, on first launch with no account only (R2).
+- A `SignInStepState` machine (idle, signing in, restoring, two failures, signed in) lives in `OnboardingUiState`,
+  beside `canSkip` and `signInProvider` (R3, R4).
+- The flow is recorded as completed only on finish, never by signing in or restoring (R4).
+- The bottom bar gets `showPrimaryAction`, and back, swipe and system back are locked while busy (R6).
 - `ProviderSignInButton` and the provider labels move from `:feature:settings` to `:core:ui` (R7).
 
-The flow reuses `SignInUseCase`, `GetSignInProviderUseCase` and `GetBackupInfoUseCase`. No new module and no new
-dependency edge (R8).
+The flow reuses `SignInUseCase`, `GetSignInProviderUseCase`, `ObserveAccountUseCase`, `GetBackupInfoUseCase` and
+`RestoreBackupUseCase`. No new module and no new dependency edge (R8).
 
 ## Technical Context
 
@@ -32,8 +33,8 @@ dependency edge (R8).
 the `:core:domain` account and backup use cases, and `:core:ui` (`UiText`, `RepositoryError.toUiText`,
 `CustomTextButton`). No new library.
 
-**Storage**: none new. Completion is the existing `CompleteOnboardingUseCase` flag. Room is untouched and stays at
-`version = 1`.
+**Storage**: none new. Completion is the existing `CompleteOnboardingUseCase` flag. The restore writes through the
+existing `BackupRepository`. Room is untouched and stays at `version = 1`.
 
 **Testing**: JUnit4 + MockK + `kotlinx-coroutines-test` (`StandardTestDispatcher`, `Dispatchers.setMain`):
 - `OnboardingViewModelTest` is extended (the constructor changes, plus the cases listed in the quickstart);
@@ -44,14 +45,14 @@ the `:core:domain` account and backup use cases, and `:core:ui` (`UiText`, `Repo
 
 **Project Type**: Kotlin Multiplatform mobile and desktop app, modular.
 
-**Performance Goals**: no new cost on the pages before sign-in. The sign-in page makes no network call until the user
-taps. After a successful sign-in, one backup-info read runs behind the same spinner.
+**Performance Goals**: one account read at flow start; no network call until the user taps sign-in. After a
+successful sign-in a backup-info read and, if there is a backup, a restore run behind a visible progress state.
 
-**Constraints**: the user is never trapped (FR-008, SC-003). No restore is started from the flow (FR-011). Replay
-behaviour is unchanged (FR-004).
+**Constraints**: the user is never trapped and the tour is never cut short (FR-009, FR-010, SC-003). A failed restore
+leaves the device data as it was (FR-011). Replay behaviour is unchanged (FR-004).
 
-**Scale/Scope**: 1 route, 1 page, 1 state machine, about 6 strings, 1 moved component plus 1 mapper. About 4 modules
-are touched: `:core:navigation`, `:core:ui`, `:feature:onboarding`, `:feature:settings`, and the wiring in `:shared`.
+**Scale/Scope**: 1 route, 1 page, 1 state machine, about 10 strings, 1 moved component plus 1 mapper. Five modules are
+touched: `:core:navigation`, `:core:ui`, `:feature:onboarding`, `:feature:settings`, and the wiring in `:shared`.
 
 ## Constitution Check
 
@@ -59,9 +60,9 @@ are touched: `:core:navigation`, `:core:ui`, `:feature:onboarding`, `:feature:se
 
 | Principle | Check | Result |
 |---|---|---|
-| **I. Module boundaries** | `feature/onboarding` uses only `:core:domain` use cases and `:core:ui`, and never `:feature:settings` (the shared button moves to `:core:ui`). `:core:ui → :core:model` already exists. The route changes in the three places the rule names: `Routes.kt`, `GameNavSavedStateConfiguration` (its line still fits) and the `entryProvider`. No new module or edge. | ✅ |
-| **II. Typed errors** | Sign-in and backup failures arrive as `AppResult.Failure(RepositoryError)`. Rendering goes through `RepositoryError.toUiText()`, except `SignInCancelled`, which gets an onboarding-specific `UiText` because its generic mapping is `error_unknown` and the flow must explain the exit. | ✅ |
-| **III. UI renders** | The ViewModel decides the pages, `canSkip`, the step and when to finish. The composable maps state to visibility (Skip row, bar primary action, back and paging enabled) and emits events through `onEvent`. `SignInStepState` is `@Immutable`. Effects stay on the `Channel(BUFFERED)` channel. All text is `UiText` or a string resource. | ✅ |
+| **I. Module boundaries** | `feature/onboarding` uses only `:core:domain` use cases (account, backup) and `:core:ui`, and never `:feature:settings` (the shared button moves to `:core:ui`). `:core:ui → :core:model` already exists. The route changes in the three places the rule names: `Routes.kt`, `GameNavSavedStateConfiguration` (its line still fits) and the `entryProvider`. No new module or edge. | ✅ |
+| **II. Typed errors** | Sign-in and backup failures arrive as `AppResult.Failure(RepositoryError)`. Sign-in, backup-read and restore failures render through `RepositoryError.toUiText()`, except `SignInCancelled`, whose generic mapping is `error_unknown`, so it gets an onboarding `UiText` that explains the exit. `CancellationException` is not caught by the busy-guard's `finally`. | ✅ |
+| **III. UI renders** | The ViewModel decides the pages, `canSkip`, the sign-in step and when to restore. The composable maps state to visibility (Skip row, exit button, bar primary action, back and paging locks) and emits events through `onEvent`. "Continue without an account" is page navigation, which the screen already owns, so it sends no event. `SignInStepState` is `@Immutable`. Effects stay on the `Channel(BUFFERED)` channel. All text is `UiText` or a string resource. | ✅ |
 | **IV. Reuse first** | Reused: `ProviderSignInButton` (moved, not copied), `CustomTextButton`, `LoadingPage`, `MaterialTheme.spacing`, the `launchOperation` guard pattern from `AccountBackupViewModel`, and the `ReminderStepState` page shape. No new repository. No dialog, so `CustomAlertDialog` does not apply. | ✅ |
 | **V. Local verification** | Per module `testAndroidHostTest`, `./gradlew test` and `:androidApp:assembleDebug`. iOS and desktop rows in the quickstart are recorded as not run until run. No CI or lint is assumed. | ✅ |
 | **Persistence** | No entity, no schema, no version change. | ✅ |
@@ -70,8 +71,13 @@ are touched: `:core:navigation`, `:core:ui`, `:feature:onboarding`, `:feature:se
 
 **Spec override (not a constitution matter, recorded for the owner)**: FR-003 reverses `specs/009-welcome-onboarding`
 FR-004 ("skip from every page") for first launch. The 009 spec stays as history, and the code comment at
-`OnboardingScreen.kt:165` is rewritten. FR-006 and FR-011 were tightened during planning: the restore reminder shows
-only when a backup exists, which costs one extra tap in that case (research R4).
+`OnboardingScreen.kt:165` is rewritten. The earlier "restore stays out of scope" decision (the backlog entry and the
+first draft of this spec) is reversed by the owner: restore is now part of the flow, automatic and without a
+confirmation, which is safe because a first launch holds no user data.
+
+**Open check before building**: that `BackupRepository.restore()` writes the owned platforms back. The snapshot holds
+them, but the restore side was not read (research R4). If it does not, the platform pre-fill (FR-012) needs a change in
+`:core:data` first.
 
 ## Project Structure
 
@@ -111,13 +117,13 @@ feature/settings/src/commonMain/
 
 feature/onboarding/src/
 ├── commonMain/kotlin/.../feature/onboarding/
-│   ├── OnboardingViewModel.kt                                       # firstLaunch, sign-in, canSkip, split complete()
-│   ├── OnboardingScreen.kt                                          # Skip row by canSkip, SignIn branch, back/paging lock
+│   ├── OnboardingViewModel.kt                                       # firstLaunch, account read, sign-in, auto restore, canSkip
+│   ├── OnboardingScreen.kt                                          # Skip row by canSkip, SignIn branch, back/swipe lock
 │   ├── components/OnboardingBottomBar.kt                            # + showPrimaryAction
 │   ├── components/OnboardingSignInPage.kt                           # new, with previews per step
 │   ├── mapper/OnboardingPageUiMapper.kt                             # buildOnboardingPages(firstLaunch, …), SignIn → null
 │   └── model/{OnboardingPage, OnboardingUiState, OnboardingUiEvent}.kt, SignInStepState.kt (new)
-├── commonMain/composeResources/values/strings.xml                   # + 6 strings
+├── commonMain/composeResources/values/strings.xml                   # + about 10 strings
 └── androidHostTest/.../OnboardingViewModelTest.kt                   # extended
 
 shared/src/commonMain/kotlin/.../shared/
@@ -131,20 +137,22 @@ constitution prescribes.
 
 ## Suggested order (each step builds and passes `./gradlew test`)
 
+0. **Check the open item**: read `BackupRepositoryImpl.restore()` and confirm it restores owned platforms. If not,
+   fix it in `:core:data` first, with a test.
 1. **Move the button and labels to `:core:ui`** and switch Settings to them. A pure refactor, so Settings looks the
    same.
-2. **Route flag**: `OnboardingRoute(firstLaunch)`, `RoutesSerializationTest`, `QuestLogRoot`, `QuestLogNavDisplay`.
-   The ViewModel takes the flag but does not use it yet.
-3. **Skip by `canSkip`**: the ViewModel and the screen. Tests for both launch kinds.
-4. **Sign-in page**: `OnboardingPage.SignIn`, `SignInStepState`, events, ViewModel logic, page composable, bottom bar
-   flag, back and paging lock, strings, tests.
+2. **Route flag**: `OnboardingRoute(firstLaunch)`, `RoutesSerializationTest`, `QuestLogRoot`, `QuestLogNavDisplay`. The
+   ViewModel takes the flag but does not use it yet.
+3. **Skip by `canSkip`** and the page list: `buildOnboardingPages(firstLaunch, offerSignIn, …)`, the account read at
+   start, tests for both launch kinds.
+4. **Sign-in page**: `OnboardingPage.SignIn`, `SignInStepState`, events, the sign-in and restore logic, the page
+   composable, the bar flag, the back and swipe lock, strings and tests.
 5. Manual quickstart on Android. iOS and desktop when a Mac session is at hand.
 
-Steps 3 and 4 can be merged. Until step 4 lands, a build from step 3 has a first-launch flow with no Skip and no
-sign-in page. It still finishes through "Get started", so it is shippable but odd. If every commit has to be
-user-coherent, merge 3 and 4.
+Steps 3 and 4 should land together or back to back: between them a first launch has no Skip and no sign-in page.
 
 ## Complexity Tracking
 
 No constitution violations to justify. The only cross-module moves (`ProviderSignInButton` and two strings from
-`:feature:settings` to `:core:ui`) follow existing edges.
+`:feature:settings` to `:core:ui`) follow existing edges, and the restore reuses `BackupRepository` through its
+existing use case: no new repository.

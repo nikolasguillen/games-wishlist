@@ -58,29 +58,37 @@ fun AuthProvider.toSignInLabelUiText(): UiText   // GOOGLE → sign_in_continue_
 | `canSkip` | Shown |
 |---|---|
 | `true` (replay) | "Skip" on every page, as today |
-| `false` (first launch) | Nothing. The top row keeps its height, so the page content does not shift (the layout stays identical to a replay) |
+| `false` (first launch) | Nothing. The row keeps its height, so pages do not shift between launch kinds |
 
-### Sign-in page (`OnboardingPage.SignIn`, last page, first launch only)
+"Continue without an account" is not a Skip: it only scrolls to the next page and records nothing.
 
-| `signInStep` | Content | Bottom bar primary | Back | Pager swipe |
+### Sign-in page (`OnboardingPage.SignIn`, second page, first launch only)
+
+| `signInStep` | Content | Exit button | Bar "Next" | Back, swipe, system back |
 |---|---|---|---|---|
-| `Idle` | headline, body, provider button | hidden | shown | enabled |
-| `InProgress` | headline, body, provider button (spinner, disabled) | hidden | disabled | disabled |
-| `Failed(message)` | headline, body, `message`, provider button (retry), "Continue without an account" text button | hidden | shown | enabled |
-| `SignedInWithBackup` | "Signed in" headline, restore reminder (Settings → Account & backup) | "Get started" → `FinishClicked` | shown | enabled |
+| `Idle` | headline, body, provider button | "Continue without an account" | hidden | enabled |
+| `SigningIn` | provider button (spinner, disabled) | hidden | hidden | disabled |
+| `Restoring` | progress and "Restoring your data" | hidden | hidden | disabled |
+| `SignInFailed(message)` | `message`, provider button (retry) | "Continue without an account" | hidden | enabled |
+| `RestoreFailed(message)` | `message`, "restore it later from Settings → Account & backup", "Try again" | "Continue" | hidden | enabled |
+| `SignedIn(restored)` | "Signed in", plus "Your data was restored" when `restored` | hidden | shown ("Next") | enabled |
 
-The system back gesture follows the Back column. While `InProgress` it does nothing.
+"Disabled" for the system back gesture means the handler stays registered and does nothing, so the screen is not
+popped mid-restore.
 
-The provider button label is `signInProvider.toSignInLabelUiText()`. "Continue without an account" sends
-`ContinueWithoutAccountClicked`.
+The provider button label is `signInProvider.toSignInLabelUiText()`. "Try again" sends `RestoreRetryClicked`.
+
+### Platforms page
+
+Shows the restored selection after a successful restore, with those rows floated to the top, as on a replay.
 
 ### Other pages
 
-Unchanged, except that on first launch the bottom bar's last-page "Get started" no longer exists on the Reminders page
-(Reminders is no longer last), and it shows "Next" instead.
+Unchanged. On first launch the last page (Platforms, or Reminders when shown) keeps "Get started", which finishes the
+flow and records it as completed.
 
 ## 5. Out of contract
 
-- No restore action anywhere in the flow (FR-011).
+- No confirmation, "start fresh" choice or restore button in the flow: sign-in restores automatically (FR-006).
 - No new `OnboardingUiEffect`.
-- No change to the Settings → Account & backup behaviour, beyond reading the moved button and labels.
+- No change to Settings → Account & backup behaviour, beyond reading the moved button and labels.

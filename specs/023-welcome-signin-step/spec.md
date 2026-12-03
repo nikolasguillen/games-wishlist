@@ -4,168 +4,180 @@
 
 **Created**: 2026-12-03
 
-**Status**: Draft
+**Status**: Draft (revised 2026-12-03: sign-in moved to the start of the flow, restore brought into scope)
 
-**Input**: User description: "implementiamo il punto 5 di docs/backlog.md (sign-in step in the welcome flow)"
+**Input**: User description: "implementiamo il punto 5 di docs/backlog.md (sign-in step in the welcome flow)", revised
+by the owner: sign in early so a restored backup can pre-fill the platform step; signing in restores the backup
+automatically; Skip stays gone even for "Continue without an account".
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Sign in during first launch (Priority: P1)
+### User Story 1 - Returning user signs in and gets their data back (Priority: P1)
 
-A new user opens the app for the first time and goes through the welcome flow. After the platforms and
-reminders pages, a final page invites them to sign in with the account provider available on their device.
-Once signed in, they finish the flow and land in the app with their cloud backup already available, instead
-of having to discover Settings → Account & backup later.
+A user reinstalls the app or opens it on a new device. On the welcome flow's second page, right after the welcome
+page, they sign in with the account provider of their platform. If the account has a cloud backup, it is restored
+automatically, with no confirmation and no "start fresh" choice. The user then pages through the rest of the tour,
+and the platform step opens already showing the platforms they owned.
 
-**Why this priority**: This is the whole point of the feature: making the cloud backup available from the
-very first minute.
+**Why this priority**: This is the point of signing in early: the user does not set up again what they already had.
 
-**Independent Test**: Install the app fresh, walk through the welcome flow to the last page, sign in, and
-confirm the flow ends and Settings shows the signed-in account.
+**Independent Test**: Install fresh, sign in on page 2 with an account that has a backup, and confirm the restore
+completes and the platform step shows the backed-up selection.
 
 **Acceptance Scenarios**:
 
-1. **Given** a first launch, **When** the user reaches the end of the flow, **Then** the last page after
-   Reminders offers the sign-in provider of the current platform.
-2. **Given** the sign-in page, **When** the user signs in successfully, **Then** the welcome flow completes
-   and the user lands in the app signed in.
-3. **Given** a first launch, **When** the user is on any page of the flow, **Then** no "Skip" action is shown.
-4. **Given** a sign-in in progress, **When** the user waits, **Then** the page shows a clear in-progress
-   state and does not accept a second sign-in attempt.
+1. **Given** a first launch, **When** the user reaches the second page, **Then** it offers the sign-in provider of
+   the current platform.
+2. **Given** the sign-in page, **When** the user signs in with an account that has a backup, **Then** the backup is
+   restored automatically, the page shows progress while it runs, and then says it is done.
+3. **Given** a restored backup, **When** the user reaches the platforms step, **Then** the platforms from the backup
+   are already selected.
+4. **Given** a sign-in or restore in progress, **When** the user waits, **Then** the page shows progress and
+   accepts neither a second attempt, nor going back, nor swiping to another page.
 
 ---
 
-### User Story 2 - Never trapped by a failed sign-in (Priority: P1)
+### User Story 2 - New user signs in with no backup (Priority: P1)
 
-Because the first-launch flow cannot be skipped, the sign-in page must always offer a way forward when
-signing in cannot succeed: the user cancels the provider dialog, a sign-in fails, the device is offline, or
-no provider is available on the platform.
+A user with no backup signs in on page 2. Nothing is restored, the page confirms they are signed in, and they carry
+on with the tour. From then on the app can use their account for backups.
 
-**Why this priority**: A mandatory step with no exit would lock users out of the whole app. It must ship
-together with the mandatory sign-in.
+**Why this priority**: Gets the cloud account set up from the first minute, which was the original goal.
 
-**Independent Test**: On the sign-in page, cancel the provider dialog, then repeat offline; confirm in each
-case that the user sees an explanation and can still reach the app.
+**Independent Test**: Sign in on page 2 with an account that has no backup, then finish the flow and confirm
+Settings → Account & backup shows the account.
 
 **Acceptance Scenarios**:
 
-1. **Given** the sign-in page, **When** the user cancels the provider dialog, **Then** the page explains
-   what happened and offers both "Retry" and "Continue without an account".
-2. **Given** the sign-in page and no connectivity, **When** the user tries to sign in, **Then** the page
-   states that a connection is needed, offers "Retry", and offers "Continue without an account".
-3. **Given** a platform where no sign-in provider is available, **When** the flow reaches the last page,
-   **Then** the page explains that no sign-in is available and offers "Continue without an account".
+1. **Given** the sign-in page, **When** the user signs in with an account without a backup, **Then** the page
+   confirms the sign-in, says nothing about restoring, and the user can go on.
+2. **Given** a signed-in user, **When** they finish the tour, **Then** Settings → Account & backup shows the
+   account.
 
 ---
 
-### User Story 3 - Replaying the tour from Settings (Priority: P2)
+### User Story 3 - Never trapped, never skipped (Priority: P1)
 
-A user who is already using the app opens "Show welcome tour" from Settings. The tour behaves as it does
-today: it does not include the sign-in page, and "Skip" stays available on every page.
+On first launch no page has a "Skip". The sign-in page offers "Continue without an account", which only moves to the
+next page: it is not a skip, and the rest of the tour is still shown. It is available whenever sign-in has not
+happened, so cancelling, an error, being offline, or a device with no usable account can never block the user.
 
-**Why this priority**: Protects the existing behaviour for current users; it needs the flow to tell first
-launch apart from a replay.
+**Why this priority**: A mandatory page with no exit would lock users out of the whole app, and the owner wants the
+tour itself to be unskippable.
 
-**Independent Test**: Open the tour from Settings and confirm Skip is visible on every page and the sign-in
-page never appears.
+**Independent Test**: On page 2, cancel the provider dialog, then repeat offline; in each case confirm the user sees
+an explanation, can retry, and can continue to page 3 and finish the tour.
 
 **Acceptance Scenarios**:
 
-1. **Given** the tour replayed from Settings, **When** the user pages through it, **Then** no sign-in page
-   appears and "Skip" is shown on every page.
-2. **Given** the tour replayed from Settings, **When** the user finishes or skips it, **Then** they return
-   to where they came from, as today.
+1. **Given** a first launch, **When** the user is on any page, **Then** no "Skip" action is shown.
+2. **Given** the sign-in page and no sign-in attempt yet, **When** the user taps "Continue without an account",
+   **Then** the next page opens and the tour continues to its end.
+3. **Given** the user cancels the provider dialog, **When** control returns, **Then** the page explains what
+   happened and still offers sign-in again and "Continue without an account".
+4. **Given** no connectivity, **When** the user tries to sign in, **Then** the page states that a connection is
+   needed and offers the same two actions.
+5. **Given** a restore that fails after a successful sign-in, **When** the failure is reported, **Then** the page
+   says the backup could not be restored and that it can be restored from Settings → Account & backup, offers
+   "Try again", and offers to continue. The device data is as it was before the restore started.
 
 ---
 
-### User Story 4 - Existing cloud data on sign-in (Priority: P3)
+### User Story 4 - Replaying the tour from Settings (Priority: P2)
 
-A returning user (new device or reinstall) signs in on the welcome flow with an account that already has a
-cloud backup.
+A user who already uses the app opens "Show welcome tour" from Settings. The tour behaves as it does today: no
+sign-in page, "Skip" on every page.
 
-**Why this priority**: Common for reinstalls, but the user can still restore later from Settings, so the
-core flow works without it.
+**Why this priority**: Protects the existing behaviour. It needs the flow to tell first launch from a replay.
 
-**Independent Test**: Sign in during first launch with an account that has a backup and observe what the
-user is offered.
+**Independent Test**: Open the tour from Settings; confirm Skip is on every page and the sign-in page never appears.
 
 **Acceptance Scenarios**:
 
-1. **Given** an account with an existing backup, **When** the user signs in on the welcome flow, **Then**
-   no restore is started or offered; the page states that the backup can be restored from Settings → Account
-   & backup, and "Get started" closes the flow.
-2. **Given** an account with no backup, **When** the user signs in on the welcome flow, **Then** the flow
-   completes without any restore mention.
+1. **Given** the tour replayed from Settings, **When** the user pages through it, **Then** no sign-in page appears
+   and "Skip" is shown on every page.
+2. **Given** the tour replayed from Settings, **When** the user finishes or skips it, **Then** they return to where
+   they came from, as today.
 
 ---
 
 ### Edge Cases
 
-- The app is killed or the user backgrounds it mid-sign-in: on return the sign-in page is in a consistent
-  state (not stuck "in progress").
-- The user goes back from the sign-in page: they return to the Reminders page; back from the first page
-  behaves as it does today.
-- The user signs in and then the app is closed before the flow is finished: on next launch they are not
-  asked to sign in again (a signed-in user never reaches the first-launch flow).
-- A second device with the same account: signing in again simply signs in; nothing is duplicated.
-- Provider differences: Google on Android, Apple on iOS; the page shows only what the platform offers.
+- The app is killed during sign-in or restore: on relaunch the flow starts again at its first page (the flow is
+  recorded as completed only when the user finishes it).
+- The app is killed after a successful sign-in, mid-tour: on relaunch the flow starts again, the user is already
+  signed in, and the sign-in page is left out. Nothing is restored a second time.
+- The user goes back to the sign-in page after signing in: the page shows the signed-in state, with no second
+  sign-in or restore.
+- Back from the sign-in page returns to the welcome page; back from the first page behaves as it does today.
+- A restore changes the selected platforms while the user is on an earlier page: the platforms step reflects the
+  restored selection when reached.
+- Provider differences: Google on Android and desktop, Apple on iOS; the page shows only what the platform offers.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: On first launch, the welcome flow MUST end with a sign-in page placed after the Platforms and
-  Reminders pages.
-- **FR-002**: The sign-in page MUST offer the sign-in providers available on the current platform, with the
-  same behaviour as sign-in in Settings → Account & backup.
-- **FR-003**: On first launch the flow MUST NOT show a "Skip" action on any page. This deliberately replaces
-  the earlier requirement (009, FR-004) of skipping from every page, for first launch only.
-- **FR-004**: When the flow is replayed from Settings, the system MUST omit the sign-in page and MUST keep
-  "Skip" available on every page.
-- **FR-005**: The system MUST distinguish a first launch from a replay explicitly, not infer it from
-  navigation state.
-- **FR-006**: A successful sign-in MUST mark the welcome flow as seen at once. When the account has no
-  backup, it MUST also close the flow. When it has one, the page first shows the restore reminder of FR-011
-  and the flow closes on the user's "Get started".
-- **FR-007**: The sign-in page MUST show an in-progress state while signing in and prevent concurrent
-  attempts.
-- **FR-008**: A cancelled or failed sign-in, being offline, or a platform without an available provider
-  MUST NOT trap the user: the page explains the situation and offers "Retry" (when
-  retrying can help) and an explained "Continue without an account" action. That action is available only
-  after a sign-in attempt has failed, was cancelled, or cannot be made, never before.
-- **FR-009**: Sign-in errors MUST be shown with the same user-facing wording as elsewhere in the app.
-- **FR-010**: All text on the new page MUST be localised like the rest of the app.
-- **FR-011**: Signing in on the welcome flow MUST NOT restore data automatically or prompt for a restore.
-  When the account has a backup, the sign-in page MUST tell the user that it can be restored from
-  Settings → Account & backup. When it has none, or whether it has one cannot be read, nothing about
-  restoring is said.
+- **FR-001**: On first launch, the welcome flow MUST show a sign-in page as its second page, right after the welcome
+  page. A replay MUST NOT show it.
+- **FR-002**: The sign-in page MUST offer the sign-in provider of the current platform, with the same behaviour as
+  sign-in in Settings → Account & backup.
+- **FR-003**: On first launch the flow MUST NOT show a "Skip" action on any page. This deliberately replaces the
+  earlier requirement (009, FR-004) of skipping from every page, for first launch only.
+- **FR-004**: When the flow is replayed from Settings, the system MUST keep "Skip" available on every page.
+- **FR-005**: The system MUST tell a first launch from a replay explicitly, not by inspecting navigation state.
+- **FR-006**: A successful sign-in with an account that has a cloud backup MUST restore that backup automatically,
+  without a confirmation and without a "start fresh" choice.
+- **FR-007**: A successful sign-in with an account that has no backup MUST restore nothing and MUST NOT mention
+  restoring.
+- **FR-008**: While a sign-in or restore runs, the page MUST show progress and MUST prevent a second attempt,
+  going back, and moving to another page.
+- **FR-009**: "Continue without an account" MUST be offered on the sign-in page whenever the user is not signed in,
+  and MUST only advance to the next page: the rest of the tour is still shown.
+- **FR-010**: A cancelled or failed sign-in, being offline, or a device with no usable account MUST leave the page
+  with an explanation, the option to sign in again, and "Continue without an account".
+- **FR-011**: A failed restore MUST leave the device data exactly as it was before the restore, MUST say that the
+  backup can be restored later from Settings → Account & backup, and MUST offer "Try again" and continuing.
+- **FR-012**: After a successful restore, the platform step MUST show the restored selection.
+- **FR-013**: The flow MUST be recorded as completed only when the user finishes it, never as a side effect of
+  signing in or restoring.
+- **FR-014**: When the user is already signed in as the flow starts, the system MUST leave the sign-in page out and
+  MUST NOT restore anything.
+- **FR-015**: Sign-in and restore errors MUST use the same wording as elsewhere in the app. All text on the new
+  page MUST be localised like the rest of the app.
 
 ### Key Entities
 
-- **Welcome flow launch kind**: whether the flow was opened as the first-launch flow or as a replay from
-  Settings; decides which pages are shown and whether Skip is available.
-- **Account session**: the user's signed-in state, shared with Settings → Account & backup.
+- **Welcome flow launch kind**: first launch or replay from Settings. Decides the page list and whether Skip exists.
+- **Account session**: the signed-in state, shared with Settings → Account & backup.
+- **Cloud backup**: the user's saved data, which this flow now restores on sign-in. Includes the owned platforms.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: A new user can go from first launch to signed in and inside the app in under 2 minutes.
-- **SC-002**: In 100% of first-launch runs, no "Skip" action is visible on any page; in 100% of replays
-  it is visible on every page.
-- **SC-003**: In every failure case listed (cancel, error, offline, no provider), the user can reach the
-  app without reinstalling or clearing data.
+- **SC-001**: A returning user goes from first launch to signed in with their data restored in under 2 minutes,
+  without touching the platform picker.
+- **SC-002**: In 100% of first-launch runs no "Skip" is visible on any page, and "Continue without an account"
+  never ends the tour early; in 100% of replays Skip is visible on every page.
+- **SC-003**: In every failure case (cancel, error, offline, no account, failed restore) the user can reach the app
+  without reinstalling or clearing data.
 - **SC-004**: The sign-in page never appears in a replay from Settings.
-- **SC-005**: A user who signed in during first launch sees their account as signed in in Settings
-  without any further action.
+- **SC-005**: After a restore, 100% of the backed-up platforms are shown selected on the platform step.
+- **SC-006**: A user who signed in during first launch sees the account as signed in in Settings with no further
+  action.
 
 ## Assumptions
 
-- A user who is already signed in never reaches the first-launch flow, so no special handling is planned.
-- The providers are the existing ones (Google on Android, Apple on iOS); no new provider is added.
-- The Apple sign-in half has never run on a real device (known risk in `docs/tech-debt.md`); verifying it
-  needs a Mac and a device.
+- The providers are the existing ones (Google on Android and desktop, Apple on iOS); none is added.
+- On first launch the device holds no user data, so an automatic restore overwrites nothing the user cares about.
+  Restoring in the flow therefore needs no confirmation (the same rule the Settings restore already uses for an
+  empty device).
+- The backup carries the owned platforms (the snapshot has them); confirming that restore writes them back is the
+  first implementation task.
+- Restore, backup and sign-in logic already exist for Settings and are reused, not re-specified.
+- The Apple sign-in half has never run on a real device (`docs/tech-debt.md`), so the iOS sign-in and restore rows
+  need a device and a Mac to verify.
 - Existing users who completed the old flow are not shown the new page retroactively.
-- No new module or dependency edge is expected: the account use cases are already available to the
-  onboarding feature. The sign-in button currently lives in Settings and must be shared, which the plan
-  will call out.
+- No new module or dependency edge is expected: the account and backup use cases are in the layer onboarding already
+  reaches. The sign-in button is in Settings today and must be shared, which the plan calls out.

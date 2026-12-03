@@ -1,6 +1,8 @@
 # Research: Sign-in Step in the Welcome Flow
 
-All decisions below were checked against the source on `develop` at `b4ccc924`.
+All decisions were checked against the source on `develop` at `b4ccc924`. Revised 2026-12-03 after the owner moved
+sign-in to the start of the flow, made the restore automatic, and kept Skip out even for "Continue without an
+account".
 
 ## R1 — How the flow knows it is a first launch
 
@@ -10,141 +12,129 @@ All decisions below were checked against the source on `develop` at `b4ccc924`.
 constructor parameter, through `parametersOf`. `onFinish` in `QuestLogNavDisplay` branches on `key.firstLaunch`
 instead of `backStack.size == 1`.
 
-**Rationale**: FR-005 asks for an explicit signal. The constitution's injection rule says a route argument becomes the
-ViewModel's first constructor parameter. The route is serialized, so the flag survives process death and a restored
-back stack on every platform. There is no default because each of the two call sites has to choose. The app is
-unpublished, and a package update discards saved instance state, so no older `{}` payload can reach the decoder.
+**Rationale**: FR-005 asks for an explicit signal. The constitution's injection rule says a route argument is the
+ViewModel's first constructor parameter. The route is serialized, so the flag survives process death on every
+platform. There is no default because each of the two call sites must choose. The app is unpublished, so no older
+saved `{}` payload has to decode.
 
-**Touches**: `Routes.kt` (the type), `RoutesSerializationTest` (two round-trip cases instead of one),
-`GameNavSavedStateConfiguration` (no change: `subclass(OnboardingRoute::class)` works for a data class too),
-`QuestLogRoot.kt` (start key; the deep-link check `firstOrNull() is OnboardingRoute` stays correct),
-`QuestLogNavDisplay.kt` (the Settings guard `lastOrNull() != OnboardingRoute` becomes `!is OnboardingRoute`, plus the
-entry branch). `KoinGraphTest` already lists `Boolean::class` in `extraTypes`, so the new parameter needs no test change.
+**Touches**: `Routes.kt`, `RoutesSerializationTest` (two cases), `QuestLogRoot.kt` (start key; the deep-link check
+`firstOrNull() is OnboardingRoute` stays correct), `QuestLogNavDisplay.kt` (the Settings guard becomes
+`!is OnboardingRoute`, plus the entry). `GameNavSavedStateConfiguration` needs no change. `KoinGraphTest` already lists
+`Boolean::class` in `extraTypes`.
 
-**Alternatives considered**:
-- *Read `GetOnboardingCompletedUseCase` in the ViewModel* (false means first launch). This needs no route change, but
-  the answer is inferred from a stored flag that this same flow writes. It would also leave `onFinish` on
-  `backStack.size`, so two different signals would decide one question. Rejected.
-- *Keep `backStack.size == 1`*. That is navigation state, which FR-005 rules out, and a ViewModel cannot see it. Rejected.
-- *Two routes* (`OnboardingRoute`, `WelcomeTourRoute`). That is one more `NavKey`, one more serializer line and one more
-  entry branch, all for a boolean. Rejected.
+**Alternatives rejected**: reading `GetOnboardingCompletedUseCase` in the ViewModel (infers from a flag this flow
+writes, and leaves `onFinish` on `backStack.size`); keeping `backStack.size == 1` (navigation state, not visible to
+the ViewModel); two separate routes (one more key, serializer line and entry for a boolean).
 
-## R2 — Where the sign-in page sits and when it exists
+## R2 — Page order and which pages exist
 
-**Decision**: `OnboardingPage` gains `data object SignIn`. `buildOnboardingPages` gains a `firstLaunch: Boolean`
-parameter and appends `SignIn` last only when it is true. On first launch the order is Welcome, Discover, Lists,
-Radar, Platforms, [Reminders], SignIn. A replay is unchanged.
+**Decision**: `OnboardingPage` gains `data object SignIn`. `buildOnboardingPages` takes `firstLaunch` and
+`offerSignIn`. On first launch with no account the order is Welcome, **SignIn**, Discover, Lists, Radar, Platforms,
+[Reminders]. A replay, or a first launch that already has an account, omits `SignIn`.
 
-**Rationale**: `OnboardingPage` is the closed set of steps, and `buildOnboardingPages` already decides which steps a
-launch shows (spec FR-001 and FR-004). The page list is still built once, in `resolveFacts`.
+**Rationale**: the owner wants a restored backup to pre-fill the platform step, so sign-in has to come before it.
+Page 2, straight after the welcome page, is also where a returning user is most likely to want it.
+
+**Already signed in (FR-014)**: the ViewModel reads `ObserveAccountUseCase().first()` once at construction and builds
+the page list only when it has both that value and the device facts the screen reports. This covers a kill after a
+sign-in mid-tour: on relaunch the user is signed in, the page is left out, and nothing is restored twice. The owner's
+rule that a signed-in user never reaches the first-launch flow holds for the normal path. This is the one gap in it,
+and it is cheap to close.
 
 ## R3 — Removing Skip on first launch
 
-**Decision**: `OnboardingUiState` gains `canSkip: Boolean`, set from `!firstLaunch` when the ViewModel is built. The
-screen draws the Skip row only when `canSkip` is true. `SkipClicked` is ignored when `canSkip` is false, as a defence
-in depth.
+**Decision**: `OnboardingUiState` gains `canSkip: Boolean`, set once from `!firstLaunch`. The screen draws the Skip
+row only when it is true, and keeps the row's height when it is not, so the pages do not shift between launch kinds.
+`SkipClicked` is ignored when `canSkip` is false.
 
-**Rationale**: The ViewModel decides and the composable renders (Principle III). The comment at
-`OnboardingScreen.kt:165`, which cites 009 FR-004, is rewritten: on a replay the promise still holds, and on first
-launch the way out is the sign-in page's "Continue without an account" (R5).
+**Rationale**: the ViewModel decides, the composable renders (Principle III). The comment at `OnboardingScreen.kt:165`
+is rewritten. The override of `009` FR-004 is recorded in this spec (FR-003). The 009 spec stays as history.
 
-**Note**: This deliberately overrides `specs/009-welcome-onboarding/spec.md` FR-004 for first launch only. The 009 spec
-is history and is not edited. The override is recorded in this feature's spec (FR-003).
+## R4 — Sign-in and automatic restore
 
-## R4 — The sign-in step's states
-
-**Decision**: a new `SignInStepState` sealed interface in `model/`, held in `OnboardingUiState.signInStep`:
+**Decision**: a `SignInStepState` machine in `OnboardingUiState`:
 
 | State | Meaning |
 |---|---|
-| `Idle` | Not tried yet. Shows the explainer and the provider button. |
-| `InProgress` | A sign-in, or the backup check after it, is running. The provider button shows its spinner and is disabled. Back and paging are disabled too. |
-| `Failed(message: UiText)` | The last attempt did not sign in. Shows the message, the provider button again (the retry), and "Continue without an account". |
-| `SignedInWithBackup` | Signed in, and the account has a backup. Shows the restore reminder. The bottom bar's "Get started" closes the flow. |
+| `Idle` | Not tried. Explainer and the provider button. |
+| `SigningIn` | The provider flow is running. |
+| `Restoring` | Signed in, and a backup is being read or restored. |
+| `SignInFailed(message)` | The attempt did not sign in. |
+| `RestoreFailed(message)` | Signed in, but the backup could not be read or restored. |
+| `SignedIn(restored)` | Signed in. `restored` says whether a backup was restored, so the page can word it. |
 
-There is no "signed in without a backup" state, because that case closes the flow at once.
+**Flow**: `SignInClicked` → `SigningIn` → `SignInUseCase()`:
+- `Success` → `Restoring` → `GetBackupInfoUseCase()`:
+  - `Success(null)` → `SignedIn(restored = false)`;
+  - `Success(info)` → `RestoreBackupUseCase()` → `Success` → `SignedIn(restored = true)`;
+  - `Failure` at either step → `RestoreFailed(error.toUiText())`.
+- `Failure(SignInCancelled)` → `SignInFailed(onboarding_sign_in_cancelled)`. Settings says nothing on a cancel, but here
+  the user needs the exit explained, so the cancel gets its own text.
+- `Failure(other)` → `SignInFailed(error.toUiText())` (FR-015).
 
-**Flow**: provider button → `SignInClicked` → `InProgress` → `SignInUseCase()`:
-- **Success** → `CompleteOnboardingUseCase()` runs at once, so a process kill from here on never shows the flow again
-  (spec edge case: "not asked to sign in again"). Then `GetBackupInfoUseCase()` runs:
-  - `Success(non-null)` → `SignedInWithBackup`;
-  - `Success(null)` or `Failure` → the `Finished` effect (nothing about restoring is said: FR-011).
-- **Failure(`SignInCancelled`)** → `Failed(onboarding_sign_in_cancelled)`. This differs from Settings, which says nothing
-  on a cancel. Here a cancel is a moment where the user needs the way out explained (spec US2 scenario 1).
-- **Failure(other)** → `Failed(error.toUiText())` (FR-009: the same wording as everywhere else).
+`RestoreRetryClicked` in `RestoreFailed` re-runs the `Restoring` step only (no second sign-in).
 
-`RootViewModel` reads the completed flag once, with `.first()`, so recording it before the flow closes does not swap
-the screen.
+**No confirmation (FR-006)**: `AccountBackupViewModel.restore()` asks first only when `HasLocalUserDataUseCase` says the
+device has data. On a first launch it has none, so the Settings logic would not ask either. The flow therefore calls
+`RestoreBackupUseCase` directly and does not need `HasLocalUserDataUseCase`.
 
-**Rationale**: The page behaves like `ReminderStepState`, a step with a small state machine of its own, so it gets the
-same shape. The single-operation guard copies `AccountBackupViewModel.launchOperation`: a busy check, then a `finally`
-reset, so a cancellation never leaves the page stuck `InProgress` (edge case: the app killed or backgrounded mid
-sign-in).
+**Recorded as completed only on finish (FR-013)**: `complete()` is unchanged: single-shot, called by `FinishClicked`
+and, on a replay, `SkipClicked`. Sign-in and restore no longer touch the completed flag. This supersedes the earlier
+draft that recorded completion right after sign-in: with sign-in now second, that would have skipped the remaining
+pages after a kill.
 
-**Alternatives considered**: *Always stay on the page after sign-in with a "Signed in" confirmation.* It is uniform,
-but it costs every user an extra tap to buy the reminder only some of them need. Rejected in favour of the spec's
-FR-006 as updated during planning.
+**Platform step after a restore (FR-012)**: the picker combines `getSelectedPlatformIdsUseCase()` live, so restored picks
+show as selected on their own. `pinnedPlatformIds` was read at construction (empty on first launch), so after a
+successful restore the ViewModel sets it to the restored selection, so those rows float to the top as they do on a
+replay. **To verify first**: that `BackupRepository.restore()` writes the owned platforms back. `BackupSnapshot` carries
+`ownedPlatformIds` and `ownedPlatforms`, but the restore side was not read.
 
-## R5 — The exit when sign-in cannot succeed
+**Busy guard**: copies `AccountBackupViewModel.launchOperation`: refuse while busy, reset in a `finally`, so a
+cancellation never leaves the page stuck.
 
-**Decision**: "Continue without an account" is a text button that exists only in `Failed`. It sends
-`ContinueWithoutAccountClicked`, which calls the same `complete()` as Finish. The provider button stays visible in
-`Failed` and is the retry. Its label is the provider's own ("Continue with Google", "Sign in with Apple"), so no
-separate "Retry" button competes with it.
+## R5 — The exit, and why it is not a Skip
 
-**Rationale**: This follows the clarification answer ("Retry + explained continue"), and the exit appears only after an
-attempt has failed (FR-008). Each spec case maps to a `Failed` state:
-- **Cancelled**: `SignInCancelled`.
-- **Offline**: whatever error the provider raises. It is expected to be `NoNetwork`, but whether Credential Manager and
-  Sign in with Apple raise `NoNetwork` offline, rather than `Unknown`, is **unverified**. The quickstart checks it, and
-  any message still comes with the exit.
-- **No provider**: every platform has exactly one `AuthProvider` (Google on Android and desktop, Apple on iOS). "No
-  provider available" therefore shows up as a failed attempt (`NoAccountAvailable` on an Android device without a
-  Google account, `Unknown` on a build without Firebase config), not as a missing button.
+**Decision**: the page's "Continue without an account" calls a screen-level `onContinue`, which scrolls the pager one
+page. It sends no event and records nothing, because it is page navigation, which the screen already owns. It shows in
+`Idle`, `SignInFailed` (and labelled "Continue" in `RestoreFailed`, where the user is signed in). It is hidden while
+busy and in `SignedIn`, where the bar's "Next" takes over.
 
-**Alternatives considered**:
-- *A separate "Try again" button.* It duplicates the provider button. Rejected.
-- *Pre-check connectivity with `NetworkStatusProvider`.* That adds a dependency for a case the attempt already reports.
-  Rejected.
+**Rationale**: this follows the owner's answers: Skip stays gone, and continuing without an account only advances. Each
+spec failure case maps to a state: cancel and errors to `SignInFailed`; a failed restore to `RestoreFailed`; offline to
+whatever error the provider raises. It is expected to be `NoNetwork`, but whether Credential Manager and Sign in with
+Apple raise `NoNetwork` rather than `Unknown` offline is **unverified**; the quickstart records the real text. A
+device without a Google account gives `NoAccountAvailable`.
 
-## R6 — The bottom bar on the sign-in page
+## R6 — The bottom bar and back handling on the sign-in page
 
-**Decision**: `OnboardingBottomBar` gains `showPrimaryAction: Boolean`. On the `SignIn` page it is false unless the
-step is `SignedInWithBackup`. Back stays available unless the step is `InProgress`. The pager's user scroll is also
-disabled while `InProgress`. The bar's "Get started" on the last page already sends `FinishClicked`, which is
-`complete()`.
+**Decision**: `OnboardingBottomBar` gains `showPrimaryAction`. On the `SignIn` page it is true only in `SignedIn`; on
+every other page it is true. While busy, Back is disabled and the pager's user scroll is off. The back handler
+(`NavigationBackHandler`) stays enabled while busy but does nothing, so the system gesture cannot pop the whole
+screen mid-restore.
 
-**Rationale**: Without this, the last page's "Get started" would be an unexplained bypass of the sign-in. The bar stays
-generic, because the screen decides `showPrimaryAction` from state that the ViewModel already owns.
+**Rationale**: without this, the bar's "Next" would be an unexplained bypass of the sign-in page, which has its own
+explained exit. A restore must not be interrupted by paging or back.
 
 ## R7 — Sharing the sign-in button
 
-**Decision**: Move `ProviderSignInButton` from `feature/settings/components/` to `core/ui/component/` (it becomes
-public). Add `AuthProvider.toSignInLabelUiText()` in `core/ui/mapper/`. Move the two label strings
-(`account_backup_continue_with_google`, `account_backup_sign_in_with_apple`) to `:core:ui`'s `strings.xml` as
-`sign_in_continue_with_google` and `sign_in_with_apple`. `AccountBackupScreen` then reads the label through the mapper.
+**Decision**: move `ProviderSignInButton` from `feature/settings/components/` to `core/ui/component/` (public). Add
+`AuthProvider.toSignInLabelUiText()` in `core/ui/mapper/`, and move the two label strings
+(`account_backup_continue_with_google`, `account_backup_sign_in_with_apple`) to `:core:ui` as
+`sign_in_continue_with_google` and `sign_in_with_apple`. `AccountBackupScreen` and `BackupCard` use the moved
+button; `AccountBackupScreen` also uses the mapper.
 
-**Rationale**: Onboarding must not depend on `:feature:settings` (module rule). `:core:ui` already depends on
-`:core:model` (`RepositoryError.toUiText()`), and its `publicResClass` is on. Both features then show the same provider
-wording from one place, which matters for the Apple branding rules. `feature/onboarding` imports the resources as
-`CoreUiRes` only if it reads them directly; through the `UiText` mapper it does not need to.
-
-**Alternatives considered**: *Duplicate the button and the strings in onboarding.* Two copies would drift apart.
-Constitution IV rejects that.
+**Rationale**: onboarding must not depend on `:feature:settings`. `:core:ui` already depends on `:core:model`. One
+home for the provider wording also keeps the Apple branding consistent. Duplicating would drift (Principle IV).
 
 ## R8 — Dependencies and module edges
 
-`OnboardingViewModel` gains `firstLaunch: Boolean` (first), `SignInUseCase`, `GetSignInProviderUseCase` and
-`GetBackupInfoUseCase`. All three use cases are in `:core:domain` and are already bound in `DomainKoin`. `ObserveAccountUseCase` is not needed, because the owner states that a signed-in user
-never reaches the first-launch flow, and R4's early completion covers the one gap (a kill after signing in).
-
-**No new module and no new dependency edge.** `feature/onboarding` already depends on `:core:domain` and `:core:ui`
-through `questlog.kmp.feature`. `:core:ui` gains no edge.
+`OnboardingViewModel` gains `firstLaunch` (first), `ObserveAccountUseCase`, `SignInUseCase`,
+`GetSignInProviderUseCase`, `GetBackupInfoUseCase` and `RestoreBackupUseCase`. All are in `:core:domain` and already
+bound. **No new module and no new edge**: `feature/onboarding` already depends on `:core:domain` and `:core:ui`.
 
 ## R9 — Platforms
 
-The code is all `commonMain`. The provider differs per platform, but `GetSignInProviderUseCase` already abstracts it.
-Android (Google) is verifiable here. Desktop (Google via the browser) runs on the Mac. iOS (Apple) cannot be verified
-end to end, because Sign in with Apple has never run on a device (`docs/tech-debt.md`). On the simulator it fails with
-"Invalid client", which conveniently exercises the `Failed` → "Continue without an account" path. The quickstart
-records the iOS rows as not run until they are.
+All code is `commonMain`. The provider differs per platform behind `GetSignInProviderUseCase`. Android (Google) can be
+verified here. Desktop (Google through the browser) and iOS need a Mac. Sign in with Apple has never run on a device
+(`docs/tech-debt.md`) and fails on the simulator with "Invalid client", which exercises the `SignInFailed` path. The
+restore and the pre-filled platform step on iOS cannot be verified until Apple sign-in works on a device.
