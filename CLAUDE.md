@@ -11,6 +11,14 @@ Coil 3 · WorkManager + `koin-androidx-workmanager` (Radar's release-date refres
 Never add a `Co-Authored-By: Claude` trailer (or any other attribution to Claude/Anthropic) to a commit
 message, and no "Generated with Claude Code" footer to a PR body: the owner's global rule applies here too.
 
+**`/speckit-implement` never commits on its own.** The owner reviews the code before each commit. Before every
+commit, or every group of connected commits, stop, summarise what changed and which checks passed, propose the
+message(s) in the format below, and wait for approval. Do not run `git commit` or the Spec Kit auto-commit script
+until it is given, and ask again for the next commit: one approval covers only what was proposed. This applies every
+time, without the owner having to say it. The auto-commit hooks of the other Spec Kit steps (specify, clarify, plan,
+tasks, checklist, analyze) keep running as configured; those of the implement step are turned off in
+`.specify/extensions/git/git-config.yml`.
+
 Commit messages follow `type(scope): subject`, enforced by `.githooks/commit-msg`. Enable it once per clone
 with `git config core.hooksPath .githooks`.
 
