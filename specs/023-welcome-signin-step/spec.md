@@ -92,8 +92,8 @@ user is offered.
 **Acceptance Scenarios**:
 
 1. **Given** an account with an existing backup, **When** the user signs in on the welcome flow, **Then**
-   the flow completes with no restore prompt, and the page or completion makes clear that the backup can be
-   restored from Settings → Account & backup.
+   no restore is started or offered; the page states that the backup can be restored from Settings → Account
+   & backup, and "Get started" closes the flow.
 2. **Given** an account with no backup, **When** the user signs in on the welcome flow, **Then** the flow
    completes without any restore mention.
 
@@ -124,8 +124,9 @@ user is offered.
   "Skip" available on every page.
 - **FR-005**: The system MUST distinguish a first launch from a replay explicitly, not infer it from
   navigation state.
-- **FR-006**: A successful sign-in MUST complete the flow and mark the welcome flow as seen, as finishing
-  it does today.
+- **FR-006**: A successful sign-in MUST mark the welcome flow as seen at once. When the account has no
+  backup, it MUST also close the flow. When it has one, the page first shows the restore reminder of FR-011
+  and the flow closes on the user's "Get started".
 - **FR-007**: The sign-in page MUST show an in-progress state while signing in and prevent concurrent
   attempts.
 - **FR-008**: A cancelled or failed sign-in, being offline, or a platform without an available provider
@@ -135,8 +136,9 @@ user is offered.
 - **FR-009**: Sign-in errors MUST be shown with the same user-facing wording as elsewhere in the app.
 - **FR-010**: All text on the new page MUST be localised like the rest of the app.
 - **FR-011**: Signing in on the welcome flow MUST NOT restore data automatically or prompt for a restore.
-  The user MUST be told, on the sign-in page, that an existing backup can be restored later from
-  Settings → Account & backup.
+  When the account has a backup, the sign-in page MUST tell the user that it can be restored from
+  Settings → Account & backup. When it has none, or whether it has one cannot be read, nothing about
+  restoring is said.
 
 ### Key Entities
 
