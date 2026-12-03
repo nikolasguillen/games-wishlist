@@ -50,8 +50,6 @@
 
     <string name="account_backup_title">Account &amp; backup</string>
     <string name="account_backup_explainer">Back up your lists, saved games and owned platforms to the cloud under your account, so you can get them back on a new phone or on another platform. Nothing is backed up unless you tap Back up now.</string>
-    <string name="account_backup_continue_with_google">Continue with Google</string>
-    <string name="account_backup_sign_in_with_apple">Sign in with Apple</string>
     <string name="account_backup_signed_in_as">Signed in as: </string>
     <string name="account_backup_linked_methods">Sign-in methods: </string>
     <string name="account_backup_provider_google">Google</string>

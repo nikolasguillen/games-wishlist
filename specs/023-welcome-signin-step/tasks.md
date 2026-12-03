@@ -50,10 +50,10 @@ releasable increment; see the Implementation Strategy.
 
 ### Shared sign-in button (research R7)
 
-- [ ] T002 [P] Move `ProviderSignInButton` from `SET/components/ProviderSignInButton.kt` to `UI/component/ProviderSignInButton.kt` (package `...core.ui.component`), make it `public`, keep its parameters and previews as they are, and delete the old file.
-- [ ] T003 [P] Create `UI/mapper/AuthProviderUiMapper.kt` with `fun AuthProvider.toSignInLabelUiText(): UiText` (`GOOGLE` → `sign_in_continue_with_google`, `APPLE` → `sign_in_with_apple`) and add those two strings to `core/ui/src/commonMain/composeResources/values/strings.xml`, copying the wording of `account_backup_continue_with_google` and `account_backup_sign_in_with_apple` exactly. `:core:ui` already depends on `:core:model`; add no dependency.
-- [ ] T004 Switch Settings to the moved pieces: update the import in `SET/components/BackupCard.kt` (line ~103) and make `SET/AccountBackupScreen.kt` (`SignedOutContent`, line ~182) use `ProviderSignInButton` from `:core:ui` with its label resolved from `state.signInProvider.toSignInLabelUiText()`; remove `account_backup_continue_with_google` and `account_backup_sign_in_with_apple` from `feature/settings/src/commonMain/composeResources/values/strings.xml`. Settings must look and behave exactly as before. Depends on T002, T003.
-- [ ] T005 Run `./gradlew :core:ui:compileAndroidMain :feature:settings:testAndroidHostTest --console=plain -q`; `AccountBackupViewModelTest` must stay green untouched.
+- [X] T002 [P] Move `ProviderSignInButton` from `SET/components/ProviderSignInButton.kt` to `UI/component/ProviderSignInButton.kt` (package `...core.ui.component`), make it `public`, keep its parameters and previews as they are, and delete the old file.
+- [X] T003 [P] Create `UI/mapper/AuthProviderUiMapper.kt` with `fun AuthProvider.toSignInLabelUiText(): UiText` (`GOOGLE` → `sign_in_continue_with_google`, `APPLE` → `sign_in_with_apple`) and add those two strings to `core/ui/src/commonMain/composeResources/values/strings.xml`, copying the wording of `account_backup_continue_with_google` and `account_backup_sign_in_with_apple` exactly. `:core:ui` already depends on `:core:model`; add no dependency.
+- [X] T004 Switch Settings to the moved pieces: update the import in `SET/components/BackupCard.kt` (line ~103) and make `SET/AccountBackupScreen.kt` (`SignedOutContent`, line ~182) use `ProviderSignInButton` from `:core:ui` with its label resolved from `state.signInProvider.toSignInLabelUiText()`; remove `account_backup_continue_with_google` and `account_backup_sign_in_with_apple` from `feature/settings/src/commonMain/composeResources/values/strings.xml`. Settings must look and behave exactly as before. Depends on T002, T003.
+- [X] T005 Run `./gradlew :core:ui:compileAndroidMain :feature:settings:testAndroidHostTest --console=plain -q`; `AccountBackupViewModelTest` must stay green untouched.
 
 ### Route flag (research R1)
 

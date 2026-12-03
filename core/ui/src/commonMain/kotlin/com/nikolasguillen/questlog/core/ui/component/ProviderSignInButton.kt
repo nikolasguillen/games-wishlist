@@ -1,4 +1,4 @@
-package com.nikolasguillen.questlog.feature.settings.components
+package com.nikolasguillen.questlog.core.ui.component
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -23,7 +23,7 @@ import com.nikolasguillen.questlog.core.designsystem.theme.spacing
  * still names it. [enabled] is false while any cloud action runs, so a second tap cannot start a second one.
  */
 @Composable
-internal fun ProviderSignInButton(
+fun ProviderSignInButton(
     label: String,
     loading: Boolean,
     enabled: Boolean,

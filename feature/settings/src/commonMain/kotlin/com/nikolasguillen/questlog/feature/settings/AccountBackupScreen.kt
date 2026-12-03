@@ -33,13 +33,14 @@ import com.nikolasguillen.questlog.core.designsystem.theme.QuestLogPreviews
 import com.nikolasguillen.questlog.core.designsystem.theme.QuestLogTheme
 import com.nikolasguillen.questlog.core.designsystem.theme.spacing
 import com.nikolasguillen.questlog.core.model.AuthProvider
+import com.nikolasguillen.questlog.core.ui.component.ProviderSignInButton
+import com.nikolasguillen.questlog.core.ui.mapper.toSignInLabelUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.core.ui.resources.back_content_description
 import com.nikolasguillen.questlog.feature.settings.components.AccountActions
 import com.nikolasguillen.questlog.feature.settings.components.AccountBackupDialogs
 import com.nikolasguillen.questlog.feature.settings.components.AccountCard
 import com.nikolasguillen.questlog.feature.settings.components.BackupCard
-import com.nikolasguillen.questlog.feature.settings.components.ProviderSignInButton
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupDialog
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEffect
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEvent
@@ -48,9 +49,7 @@ import com.nikolasguillen.questlog.feature.settings.model.AccountUiModel
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
 import com.nikolasguillen.questlog.feature.settings.model.CloudOperation
 import com.nikolasguillen.questlog.feature.settings.resources.Res
-import com.nikolasguillen.questlog.feature.settings.resources.account_backup_continue_with_google
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_explainer
-import com.nikolasguillen.questlog.feature.settings.resources.account_backup_sign_in_with_apple
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_title
 import org.jetbrains.compose.resources.stringResource
 import com.nikolasguillen.questlog.core.ui.resources.Res as CoreUiRes
@@ -180,12 +179,7 @@ private fun SignedOutContent(state: AccountBackupUiState, onEvent: (AccountBacku
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     ProviderSignInButton(
-        label = stringResource(
-            when (state.signInProvider) {
-                AuthProvider.GOOGLE -> Res.string.account_backup_continue_with_google
-                AuthProvider.APPLE -> Res.string.account_backup_sign_in_with_apple
-            }
-        ),
+        label = state.signInProvider.toSignInLabelUiText().asString(),
         loading = state.runningOperation == CloudOperation.SIGN_IN,
         enabled = !busy,
         onClick = { onEvent(AccountBackupUiEvent.SignIn) }

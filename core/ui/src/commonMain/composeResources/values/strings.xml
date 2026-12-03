@@ -203,4 +203,6 @@
     <string name="owned_platforms_no_results">No platform matches your search.</string>
     <string name="owned_platforms_empty">No platforms cached yet.\nCheck your connection and try again.</string>
     <string name="share_copied_to_clipboard">Copied to clipboard</string>
+    <string name="sign_in_continue_with_google">Continue with Google</string>
+    <string name="sign_in_with_apple">Sign in with Apple</string>
 </resources>
