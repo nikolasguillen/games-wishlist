@@ -18,6 +18,7 @@ import com.nikolasguillen.questlog.core.database.dao.UserDataDao
 import com.nikolasguillen.questlog.core.database.entity.GameEntity
 import com.nikolasguillen.questlog.core.database.entity.GameListCrossRef
 import com.nikolasguillen.questlog.core.database.entity.ListEntity
+import com.nikolasguillen.questlog.core.database.entity.PlatformEntity
 import com.nikolasguillen.questlog.core.database.relation.GameWithAllDetails
 import com.nikolasguillen.questlog.core.database.userdata.UserDataRows
 import com.nikolasguillen.questlog.core.model.AppResult
@@ -381,6 +382,24 @@ class BackupRepositoryImplTest {
         assertTrue(calls.indexOf("import") < calls.indexOf("delete:/covers/old.jpg"))
         assertFalse("/covers/old.jpg" in device.covers.files)
         assertTrue(importedPath in device.covers.files)
+    }
+
+    @Test
+    fun `restore hands the owned platforms back to the database`() = runTest {
+        val ps5 = PlatformEntity(id = 167, name = "PlayStation 5", abbreviation = "PS5", generation = 9, category = 1, platformFamily = 1)
+        val switch = PlatformEntity(id = 130, name = "Nintendo Switch", abbreviation = "Switch", generation = 8, category = 5, platformFamily = 5)
+        val withOwned = rows.copy(ownedPlatformIds = listOf(167, 130), ownedPlatforms = listOf(ps5, switch))
+        coEvery { dao.readUserData() } returns withOwned
+        covers.files["/covers/a.jpg"] = byteArrayOf(1, 2, 3, 4)
+        repository().backUp()
+        store.calls.clear()
+        val device = RestoringDevice()
+
+        val result = device.repository.restore()
+
+        assertTrue(result is AppResult.Success)
+        assertEquals(listOf(167, 130), device.replaced.captured.ownedPlatformIds)
+        assertEquals(listOf(ps5, switch), device.replaced.captured.ownedPlatforms)
     }
 
     @Test
