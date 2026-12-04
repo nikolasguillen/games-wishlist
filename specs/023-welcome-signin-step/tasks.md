@@ -155,11 +155,11 @@ retry, and continue to page 3 and finish the tour (quickstart scenarios 4–8).
 
 ## Phase 7: Polish & cross-cutting
 
-- [ ] T034 [P] Delete the "Sign-in step in the welcome flow" entry from `docs/backlog.md` (the file's rule: a finished item is deleted, with no "fixed in" note). Do this in the commit that completes the feature, not before.
-- [ ] T035 [P] Search `CLAUDE.md`, `feature/CLAUDE.md`, `docs/roadmap.md`, `docs/tech-debt.md` and `specs/010-kmp-migration/contracts/platform-contracts.md` for statements the feature makes stale (the onboarding flow, "Skip", `OnboardingRoute` as a `data object`, where `ProviderSignInButton` lives) and update or delete them in the same commit. Do not annotate; remove or rewrite.
-- [ ] T036 Run `./gradlew test` and `./gradlew :androidApp:assembleDebug`; both must pass with no test deleted or weakened.
+- [X] T034 [P] Delete the "Sign-in step in the welcome flow" entry from `docs/backlog.md` (the file's rule: a finished item is deleted, with no "fixed in" note). Do this in the commit that completes the feature, not before.
+- [X] T035 [P] Search `CLAUDE.md`, `feature/CLAUDE.md`, `docs/roadmap.md`, `docs/tech-debt.md` and `specs/010-kmp-migration/contracts/platform-contracts.md` for statements the feature makes stale (the onboarding flow, "Skip", `OnboardingRoute` as a `data object`, where `ProviderSignInButton` lives) and update or delete them in the same commit. Do not annotate; remove or rewrite.
+- [X] T036 Run `./gradlew test` and `./gradlew :androidApp:assembleDebug`; both must pass with no test deleted or weakened.
 - [ ] T037 Run the quickstart's Android scenarios 1–12 by hand and record the real text shown in scenarios 5 and 6 (whether the offline sign-in surfaces `NoNetwork` is unverified, research R5). Fix any scenario that fails before closing the feature.
-- [ ] T038 Record the iOS simulator and desktop rows of the quickstart as **not run** unless a Mac session actually ran them. Apple sign-in has never run on a device (`docs/tech-debt.md`), so scenarios 2, 3 and 7 on iOS stay unverified. Say so in the final summary rather than assuming.
+- [X] T038 Record the iOS simulator and desktop rows of the quickstart as **not run** unless a Mac session actually ran them. Apple sign-in has never run on a device (`docs/tech-debt.md`), so scenarios 2, 3 and 7 on iOS stay unverified. Say so in the final summary rather than assuming.
 
 ---
 

@@ -26,7 +26,9 @@ an optional description and a `chips` row; `DetailHeaderDefaults` holds the cove
 game detail, the character page and the developer page share it, with `TranslationEngineBadge` (an `expect`, one
 `actual` per platform) and its Gemini Nano and Apple Intelligence variants under `component/translation/` kept
 `internal` since only the card uses them),
-`ProfileIconButton` (entry point to Settings, shared by every top-level screen), `MainScreenHeader` (2
+`ProfileIconButton` (entry point to Settings, shared by every top-level screen), `ProviderSignInButton` (the
+full-width button that starts the platform's sign-in, with a spinner while it runs; Settings → Account & backup and
+the welcome flow's sign-in page share it, labelled by `AuthProvider.toSignInLabelUiText()`), `MainScreenHeader` (2
 overloads — the title one for a plain heading, the slot one for a search bar or anything else; fixes the
 header height and the `ProfileIconButton` slot so top-level screens line up, see
 `MainScreenHeaderDefaults.Height`; the slot overload also exposes an optional `leadingContent` to the left
@@ -144,7 +146,9 @@ Extension functions only, no classes. `ErrorMapper.kt` (`RepositoryError.toUiTex
 error-to-text boundary in the app — route all error rendering through it. Also `GameUiMapper.kt`
 (`List<Game>.toGameItemList()`, `Game.toGameItem()`, `Platform.getShortLabel()`,
 `GameStatus.toLabelUiText()`), `GameTypeMapper.kt`, `WishlistIconMapper.kt`,
-`AppearanceModeMapper.kt` (`AppearanceMode.toLabelUiText()`), `GenreMapper.kt` (`Genre.toLabelUiText()`: a genre
+`AppearanceModeMapper.kt` (`AppearanceMode.toLabelUiText()`), `AuthProviderUiMapper.kt`
+(`AuthProvider.toSignInLabelUiText()`: the provider's own button wording, "Continue with Google" or "Sign in with
+Apple"), `GenreMapper.kt` (`Genre.toLabelUiText()`: a genre
 the app knows by id, see `KnownGenre` in `:core:model`, resolves to a short `genre_*` resource, and any other falls back
 to the name the data source gave it).
 

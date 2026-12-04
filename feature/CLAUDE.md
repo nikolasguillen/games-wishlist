@@ -142,8 +142,9 @@ Adding a route means three edits, all outside the feature module:
    `koinViewModel<X> { parametersOf(key.someId) }`. A new ViewModel also needs a `viewModelOf` line in
    `ViewModelModule.kt`; `KoinGraphTest` (in `:shared`) fails if a dependency is not declared.
 
-Navigation is plain backstack mutation (`backStack.add(route)` / `backStack.removeLastOrNull()`), always
-guarded by `if (backStack.lastOrNull() != nextRoute)`. The one exception is a game opened from the Search flow: on a
+Navigation is plain backstack mutation: a push goes through `backStack.pushIfNotOnTop(route)`
+(`shared/.../BackStackExtensions.kt`), which skips a route that is already the top entry so a double tap cannot stack
+it twice, and a pop is `backStack.removeLastOrNull()`. The one exception is a game opened from the Search flow: on a
 wide window it is shown beside the results and replaces the previous one instead of stacking, so it goes through
 `openSearchDetail` and back through `navigateBack` (both in `shared/.../SearchDetailPanes.kt`) and its route is
 `GameDetailRoute(id, fromSearch = true)`. A screen knows none of this. `GameDetailScreen` takes an optional
