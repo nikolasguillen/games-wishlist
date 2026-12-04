@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 class OnboardingViewModel(
+    firstLaunch: Boolean,
     getKnownPlatformsUseCase: GetKnownPlatformsUseCase,
     private val getSelectedPlatformIdsUseCase: GetSelectedPlatformIdsUseCase,
     private val toggleOwnedPlatformUseCase: ToggleOwnedPlatformUseCase,

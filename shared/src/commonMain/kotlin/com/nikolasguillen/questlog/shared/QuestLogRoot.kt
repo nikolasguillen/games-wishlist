@@ -67,7 +67,7 @@ private fun QuestLogContent(
 ) {
     val backStack = rememberNavBackStack(
         GameNavSavedStateConfiguration,
-        (if (startWithOnboarding) OnboardingRoute else SearchRoute) as NavKey
+        (if (startWithOnboarding) OnboardingRoute(firstLaunch = true) else SearchRoute) as NavKey
     )
 
     LaunchedEffect(pendingDeepLinkGameId) {

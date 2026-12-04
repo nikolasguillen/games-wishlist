@@ -91,6 +91,7 @@ class OnboardingViewModelTest {
     }
 
     private fun createViewModel() = OnboardingViewModel(
+            firstLaunch = true,
         getKnownPlatformsUseCase = getKnownPlatformsUseCase,
         getSelectedPlatformIdsUseCase = getSelectedPlatformIdsUseCase,
         toggleOwnedPlatformUseCase = toggleOwnedPlatformUseCase,

@@ -166,8 +166,8 @@ fun QuestLogNavDisplay(
                             }
                         },
                         onShowWelcomeTourClick = {
-                            if (backStack.lastOrNull() != OnboardingRoute) {
-                                backStack.add(OnboardingRoute)
+                            if (backStack.lastOrNull() !is OnboardingRoute) {
+                                backStack.add(OnboardingRoute(firstLaunch = false))
                             }
                         }
                     )
@@ -278,14 +278,14 @@ fun QuestLogNavDisplay(
                 }
 
                 is OnboardingRoute -> NavEntry(key) {
-                    val vm = koinViewModel<OnboardingViewModel>()
+                    val vm = koinViewModel<OnboardingViewModel> { parametersOf(key.firstLaunch) }
                     OnboardingScreen(
                         viewModel = vm,
                         onFinish = {
                             // First launch: the flow is the only entry, so Search takes its place and back
                             // can never return into it. Replayed from Settings there is something underneath
                             // to go back to.
-                            if (backStack.size == 1) {
+                            if (key.firstLaunch) {
                                 backStack.add(SearchRoute)
                                 backStack.removeAt(0)
                             } else {

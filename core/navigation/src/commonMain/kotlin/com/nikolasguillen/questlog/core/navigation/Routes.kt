@@ -33,8 +33,13 @@ data object ReleaseNotificationsRoute : GameNavKey
 @Serializable
 data object AccountBackupRoute : GameNavKey
 
+/**
+ * The welcome tour. [firstLaunch] is `true` for the one-time flow a fresh install opens with (it offers the sign-in
+ * step and has no Skip), and `false` when the user replays the tour from Settings (no sign-in step, Skip everywhere).
+ * It has no default on purpose: every caller states which of the two it means.
+ */
 @Serializable
-data object OnboardingRoute : GameNavKey
+data class OnboardingRoute(val firstLaunch: Boolean) : GameNavKey
 
 @Serializable
 data class WishlistRoute(val listId: Long) : GameNavKey
