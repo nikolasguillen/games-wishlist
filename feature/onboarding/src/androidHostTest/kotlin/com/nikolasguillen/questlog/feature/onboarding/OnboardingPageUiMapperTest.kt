@@ -3,9 +3,14 @@ package com.nikolasguillen.questlog.feature.onboarding
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.feature.onboarding.mapper.buildOnboardingPages
 import com.nikolasguillen.questlog.feature.onboarding.mapper.showsPrimaryAction
+import com.nikolasguillen.questlog.feature.onboarding.mapper.toInfoUiModel
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingPage
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiState
 import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
+import com.nikolasguillen.questlog.feature.onboarding.resources.Res
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_sign_in_body
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_body
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_restored
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -97,5 +102,27 @@ class OnboardingPageUiMapperTest {
         assertFalse(SignInStepState.SignInFailed(error).isBusy)
         assertFalse(SignInStepState.RestoreFailed(error).isBusy)
         assertFalse(SignInStepState.SignedIn(restored = true).isBusy)
+    }
+
+    @Test
+    fun `signed in with no backup, the page says nothing about restoring`() {
+        val page = SignInStepState.SignedIn(restored = false).toInfoUiModel()
+
+        assertEquals(UiText.StringResource(Res.string.onboarding_signed_in_body), page.body)
+    }
+
+    @Test
+    fun `signed in after a restore, the page says the data is back`() {
+        val page = SignInStepState.SignedIn(restored = true).toInfoUiModel()
+
+        assertEquals(UiText.StringResource(Res.string.onboarding_signed_in_restored), page.body)
+    }
+
+    @Test
+    fun `before signing in, the page explains the backup`() {
+        assertEquals(
+            UiText.StringResource(Res.string.onboarding_sign_in_body),
+            SignInStepState.Idle.toInfoUiModel().body
+        )
     }
 }

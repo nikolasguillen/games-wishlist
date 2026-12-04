@@ -3,6 +3,7 @@ package com.nikolasguillen.questlog.feature.onboarding.mapper
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -29,6 +30,9 @@ import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_remin
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_reminders_headline
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_sign_in_body
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_sign_in_headline
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_body
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_restored
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_welcome_body
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_welcome_headline
 
@@ -82,7 +86,7 @@ internal fun OnboardingPage.toInfoUiModel(): OnboardingInfoPageUiModel? = when (
         icon = Icons.Default.CalendarMonth
     )
 
-    // The page adds its step-dependent part below signInInfoUiModel(), so it is drawn by its own component.
+    // Its content depends on the step, so it is built by SignInStepState.toInfoUiModel().
     OnboardingPage.SignIn -> null
 
     OnboardingPage.Platforms -> null
@@ -98,12 +102,31 @@ internal fun OnboardingPage.toInfoUiModel(): OnboardingInfoPageUiModel? = when (
 internal fun OnboardingUiState.showsPrimaryAction(page: OnboardingPage): Boolean =
     page != OnboardingPage.SignIn || signInStep is SignInStepState.SignedIn
 
-/** The fixed part of the sign-in page: what the backup gives the user. The step's status is drawn below it. */
-internal fun signInInfoUiModel(): OnboardingInfoPageUiModel = OnboardingInfoPageUiModel(
-    headline = UiText.StringResource(Res.string.onboarding_sign_in_headline),
-    body = UiText.StringResource(Res.string.onboarding_sign_in_body),
-    icon = Icons.Default.CloudSync
-)
+/**
+ * The headline and body of the sign-in page for each state of its step; the page draws the buttons and status below.
+ *
+ * Until the user is signed in it explains what the backup gives. Once signed in it says so, and mentions the restore
+ * only when one happened: an account with no backup must not read anything about restoring (FR-007).
+ */
+internal fun SignInStepState.toInfoUiModel(): OnboardingInfoPageUiModel = when (this) {
+    is SignInStepState.SignedIn -> OnboardingInfoPageUiModel(
+        headline = UiText.StringResource(Res.string.onboarding_signed_in),
+        body = UiText.StringResource(
+            if (restored) Res.string.onboarding_signed_in_restored else Res.string.onboarding_signed_in_body
+        ),
+        icon = Icons.Default.CloudDone
+    )
+
+    SignInStepState.Idle,
+    SignInStepState.SigningIn,
+    SignInStepState.Restoring,
+    is SignInStepState.SignInFailed,
+    is SignInStepState.RestoreFailed -> OnboardingInfoPageUiModel(
+        headline = UiText.StringResource(Res.string.onboarding_sign_in_headline),
+        body = UiText.StringResource(Res.string.onboarding_sign_in_body),
+        icon = Icons.Default.CloudSync
+    )
+}
 
 /** What the reminders page shows for each state of its step. */
 internal fun ReminderStepState.toInfoUiModel(): OnboardingInfoPageUiModel = when (this) {

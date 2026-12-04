@@ -35,6 +35,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -723,5 +724,72 @@ class OnboardingViewModelTest {
 
         assertTrue(viewModel.signInStep() is SignInStepState.RestoreFailed)
         coVerify(exactly = 1) { signInUseCase(any()) }
+    }
+
+    // ---- no backup (US2) ----
+
+    @Test
+    fun `signing in to an account with no backup restores nothing`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.SignedIn(restored = false), viewModel.signInStep())
+        coVerify(exactly = 1) { getBackupInfoUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { completeOnboardingUseCase() }
+    }
+
+    @Test
+    fun `after signing in, finishing the tour records completion once and sends Finished once`() =
+        runTest(testDispatcher) {
+            val viewModel = createViewModel()
+            val effects = mutableListOf<OnboardingUiEffect>()
+            val effectJob = launch { viewModel.uiEffect.collect { effects.add(it) } }
+            viewModel.resolveFacts(requiresRuntimePermission = false)
+            viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { completeOnboardingUseCase() }
+
+            viewModel.onEvent(OnboardingUiEvent.FinishClicked)
+            viewModel.onEvent(OnboardingUiEvent.FinishClicked)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { completeOnboardingUseCase() }
+            assertEquals(listOf(OnboardingUiEffect.Finished), effects)
+            effectJob.cancel()
+        }
+
+    // ---- replay from Settings (US4) ----
+
+    @Test
+    fun `a replay has no sign-in page even with no account, and can be skipped`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = false)
+
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        advanceUntilIdle()
+
+        assertEquals(OnboardingContentState.Ready(pagesWithoutReminders), viewModel.uiState.value.contentState)
+        assertTrue(viewModel.uiState.value.canSkip)
+    }
+
+    @Test
+    fun `a replay reads the account once and touches nothing else of the cloud`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = false)
+        val effects = mutableListOf<OnboardingUiEffect>()
+        val effectJob = launch { viewModel.uiEffect.collect { effects.add(it) } }
+
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        viewModel.onEvent(OnboardingUiEvent.SkipClicked)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { completeOnboardingUseCase() }
+        assertEquals(listOf(OnboardingUiEffect.Finished), effects)
+        verify(exactly = 1) { observeAccountUseCase() }
+        coVerify(exactly = 0) { signInUseCase(any()) }
+        coVerify(exactly = 0) { getBackupInfoUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        effectJob.cancel()
     }
 }

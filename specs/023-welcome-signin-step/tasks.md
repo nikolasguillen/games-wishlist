@@ -114,8 +114,8 @@ progress and the platform step shows the backed-up selection (quickstart scenari
 **Independent Test**: sign in with an account that has no backup, finish the tour, confirm Settings → Account & backup
 shows the account (quickstart scenario 3).
 
-- [ ] T023 [US2] Add tests to `ONB_TEST/OnboardingViewModelTest.kt`: sign-in success with `getBackupInfoUseCase` returning `AppResult.success(null)` ends in `SignedIn(restored = false)` with `restoreBackupUseCase` never called; neither sign-in nor restore calls `completeOnboardingUseCase`; after `SignedIn`, `FinishClicked` on the last page records completion exactly once and sends `Finished` once.
-- [ ] T024 [US2] Check `OnboardingSignInPage` for `SignedIn(restored = false)` against FR-007: confirm in its preview and in the quickstart scenario 3 that no restore wording shows. Fix the page in `ONB/components/OnboardingSignInPage.kt` if it does.
+- [X] T023 [US2] Add tests to `ONB_TEST/OnboardingViewModelTest.kt`: sign-in success with `getBackupInfoUseCase` returning `AppResult.success(null)` ends in `SignedIn(restored = false)` with `restoreBackupUseCase` never called; neither sign-in nor restore calls `completeOnboardingUseCase`; after `SignedIn`, `FinishClicked` on the last page records completion exactly once and sends `Finished` once.
+- [X] T024 [US2] Check `OnboardingSignInPage` for `SignedIn(restored = false)` against FR-007: confirm in its preview and in the quickstart scenario 3 that no restore wording shows. Fix the page in `ONB/components/OnboardingSignInPage.kt` if it does.
 
 **Checkpoint**: both account kinds sign in; completion stays tied to finishing the tour.
 
@@ -146,8 +146,8 @@ retry, and continue to page 3 and finish the tour (quickstart scenarios 4–8).
 
 **Independent Test**: Settings → "Show welcome tour" (quickstart scenario 11).
 
-- [ ] T032 [US4] Add tests to `ONB_TEST/OnboardingViewModelTest.kt` with `firstLaunch = false`: the page list has no `SignIn` even with no account, `canSkip` is true, `SkipClicked` calls `completeOnboardingUseCase` once and sends `Finished`, and no account use case is called beyond the construction-time read. Update any existing test whose expectation assumed a signed-out `firstLaunch = true` default.
-- [ ] T033 [US4] Verify in `SHARED/QuestLogNavDisplay.kt` that a replay pushes `OnboardingRoute(firstLaunch = false)` and its `onFinish` pops back to Settings, and that a deep link received while `OnboardingRoute` is the first entry is still dropped (`QuestLogRoot.kt:77`). Fix anything that still assumes `OnboardingRoute` is a singleton.
+- [X] T032 [US4] Add tests to `ONB_TEST/OnboardingViewModelTest.kt` with `firstLaunch = false`: the page list has no `SignIn` even with no account, `canSkip` is true, `SkipClicked` calls `completeOnboardingUseCase` once and sends `Finished`, and no account use case is called beyond the construction-time read. Update any existing test whose expectation assumed a signed-out `firstLaunch = true` default.
+- [X] T033 [US4] Verify in `SHARED/QuestLogNavDisplay.kt` that a replay pushes `OnboardingRoute(firstLaunch = false)` and its `onFinish` pops back to Settings, and that a deep link received while `OnboardingRoute` is the first entry is still dropped (`QuestLogRoot.kt:77`). Fix anything that still assumes `OnboardingRoute` is a singleton.
 
 **Checkpoint**: all four stories work independently.
 

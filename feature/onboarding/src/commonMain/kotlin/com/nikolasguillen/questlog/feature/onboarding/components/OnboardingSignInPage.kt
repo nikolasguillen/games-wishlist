@@ -23,24 +23,20 @@ import com.nikolasguillen.questlog.core.ui.component.CustomTextButton
 import com.nikolasguillen.questlog.core.ui.component.ProviderSignInButton
 import com.nikolasguillen.questlog.core.ui.mapper.toSignInLabelUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
-import com.nikolasguillen.questlog.feature.onboarding.mapper.signInInfoUiModel
+import com.nikolasguillen.questlog.feature.onboarding.mapper.toInfoUiModel
 import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
 import com.nikolasguillen.questlog.feature.onboarding.resources.Res
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_continue
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_continue_without_account
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_restore_failed_later
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_restoring
-import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in
-import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_restored
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_try_again
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The sign-in page of a first launch. Above, what the backup gives the user; below, what the step is doing: the
- * provider button, the restore in progress, the outcome, or why it failed.
- *
- * A sign-in to an account with no backup ends in [SignInStepState.SignedIn] with `restored = false`, and then the page
- * says only that the user is signed in: nothing about restoring, since there was nothing to restore (FR-007).
+ * The sign-in page of a first launch. The headline and body come from [SignInStepState.toInfoUiModel]: what the backup
+ * gives the user, then, once signed in, the outcome (with nothing about restoring when there was no backup, FR-007).
+ * Below them, what the step is doing: the provider button, the restore in progress, or why it failed.
  *
  * The page is never a dead end: while nothing runs it always offers a way on, "Continue without an account" before a
  * sign-in and "Continue" after a failed restore. Both only move to the next page and record nothing.
@@ -57,7 +53,7 @@ internal fun OnboardingSignInPage(
     onRestoreRetryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    OnboardingInfoPage(page = signInInfoUiModel(), modifier = modifier) {
+    OnboardingInfoPage(page = signInStep.toInfoUiModel(), modifier = modifier) {
         // The status changes without the user moving focus, so a screen reader announces it.
         Column(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -96,12 +92,8 @@ internal fun OnboardingSignInPage(
                     ExitButton(text = stringResource(Res.string.onboarding_continue), onClick = onContinueClick)
                 }
 
-                is SignInStepState.SignedIn -> {
-                    StatusText(text = stringResource(Res.string.onboarding_signed_in))
-                    if (signInStep.restored) {
-                        StatusText(text = stringResource(Res.string.onboarding_signed_in_restored))
-                    }
-                }
+                // The headline and body say it all; the bar's Next is the way on.
+                is SignInStepState.SignedIn -> Unit
             }
         }
     }
