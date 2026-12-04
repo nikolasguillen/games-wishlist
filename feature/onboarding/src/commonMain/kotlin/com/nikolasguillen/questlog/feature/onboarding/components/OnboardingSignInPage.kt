@@ -62,8 +62,15 @@ internal fun OnboardingSignInPage(
         ) {
             when (signInStep) {
                 SignInStepState.Idle -> {
-                    SignInButton(signInProvider = signInProvider, loading = false, onClick = onSignInClick)
-                    ExitButton(text = stringResource(Res.string.onboarding_continue_without_account), onClick = onContinueClick)
+                    SignInButton(
+                        signInProvider = signInProvider,
+                        loading = false,
+                        onClick = onSignInClick
+                    )
+                    ExitButton(
+                        text = stringResource(Res.string.onboarding_continue_without_account),
+                        onClick = onContinueClick
+                    )
                 }
 
                 SignInStepState.SigningIn -> SignInButton(
@@ -79,8 +86,15 @@ internal fun OnboardingSignInPage(
 
                 is SignInStepState.SignInFailed -> {
                     StatusText(text = signInStep.message.asString(), isError = true)
-                    SignInButton(signInProvider = signInProvider, loading = false, onClick = onSignInClick)
-                    ExitButton(text = stringResource(Res.string.onboarding_continue_without_account), onClick = onContinueClick)
+                    SignInButton(
+                        signInProvider = signInProvider,
+                        loading = false,
+                        onClick = onSignInClick
+                    )
+                    ExitButton(
+                        text = stringResource(Res.string.onboarding_continue_without_account),
+                        onClick = onContinueClick
+                    )
                 }
 
                 is SignInStepState.RestoreFailed -> {
@@ -89,7 +103,10 @@ internal fun OnboardingSignInPage(
                     Button(onClick = onRestoreRetryClick, modifier = Modifier.fillMaxWidth()) {
                         Text(text = stringResource(Res.string.onboarding_try_again))
                     }
-                    ExitButton(text = stringResource(Res.string.onboarding_continue), onClick = onContinueClick)
+                    ExitButton(
+                        text = stringResource(Res.string.onboarding_continue),
+                        onClick = onContinueClick
+                    )
                 }
 
                 // The headline and body say it all; the bar's Next is the way on.
@@ -121,7 +138,7 @@ private fun ExitButton(text: String, onClick: () -> Unit) {
 private fun StatusText(text: String, isError: Boolean = false) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.labelLarge,
         color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center
     )
@@ -131,7 +148,12 @@ private fun StatusText(text: String, isError: Boolean = false) {
 @Composable
 private fun OnboardingSignInPageIdlePreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.Idle, AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
+        OnboardingSignInPage(
+            SignInStepState.Idle,
+            AuthProvider.GOOGLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {})
     }
 }
 
@@ -139,7 +161,12 @@ private fun OnboardingSignInPageIdlePreview() {
 @Composable
 private fun OnboardingSignInPageSigningInPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SigningIn, AuthProvider.APPLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
+        OnboardingSignInPage(
+            SignInStepState.SigningIn,
+            AuthProvider.APPLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {})
     }
 }
 
@@ -147,7 +174,12 @@ private fun OnboardingSignInPageSigningInPreview() {
 @Composable
 private fun OnboardingSignInPageRestoringPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.Restoring, AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
+        OnboardingSignInPage(
+            SignInStepState.Restoring,
+            AuthProvider.GOOGLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {})
     }
 }
 
@@ -155,7 +187,12 @@ private fun OnboardingSignInPageRestoringPreview() {
 @Composable
 private fun OnboardingSignInPageSignedInRestoredPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SignedIn(restored = true), AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
+        OnboardingSignInPage(
+            SignInStepState.SignedIn(restored = true),
+            AuthProvider.GOOGLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {})
     }
 }
 
@@ -163,7 +200,12 @@ private fun OnboardingSignInPageSignedInRestoredPreview() {
 @Composable
 private fun OnboardingSignInPageSignedInNoBackupPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SignedIn(restored = false), AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
+        OnboardingSignInPage(
+            SignInStepState.SignedIn(restored = false),
+            AuthProvider.GOOGLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {})
     }
 }
 
