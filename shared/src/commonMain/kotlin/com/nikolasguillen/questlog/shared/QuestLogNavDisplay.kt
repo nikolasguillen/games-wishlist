@@ -89,21 +89,13 @@ fun QuestLogNavDisplay(
                             openSearchDetail(backStack, gameId, twoPaneEnabled)
                         },
                         onCharacterClick = { characterId: Int ->
-                            val nextRoute = CharacterDetailRoute(characterId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(CharacterDetailRoute(characterId))
                         },
                         onDeveloperClick = { developerId: Int ->
-                            val nextRoute = DeveloperDetailRoute(developerId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(DeveloperDetailRoute(developerId))
                         },
                         onProfileClick = {
-                            if (backStack.lastOrNull() != SettingsRoute) {
-                                backStack.add(SettingsRoute)
-                            }
+                            backStack.pushIfNotOnTop(SettingsRoute)
                         },
                         isWideWindow = twoPaneEnabled
                     )
@@ -114,15 +106,10 @@ fun QuestLogNavDisplay(
                     RadarScreen(
                         viewModel = vm,
                         onGameClick = { gameId: Int ->
-                            val nextRoute = GameDetailRoute(gameId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(GameDetailRoute(gameId))
                         },
                         onProfileClick = {
-                            if (backStack.lastOrNull() != SettingsRoute) {
-                                backStack.add(SettingsRoute)
-                            }
+                            backStack.pushIfNotOnTop(SettingsRoute)
                         }
                     )
                 }
@@ -132,15 +119,10 @@ fun QuestLogNavDisplay(
                     ListsScreen(
                         viewModel = vm,
                         onListClick = { listId: Long ->
-                            val nextRoute = WishlistRoute(listId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(WishlistRoute(listId))
                         },
                         onProfileClick = {
-                            if (backStack.lastOrNull() != SettingsRoute) {
-                                backStack.add(SettingsRoute)
-                            }
+                            backStack.pushIfNotOnTop(SettingsRoute)
                         }
                     )
                 }
@@ -151,24 +133,16 @@ fun QuestLogNavDisplay(
                         viewModel = vm,
                         onBackClick = { backStack.removeLastOrNull() },
                         onOwnedPlatformsClick = {
-                            if (backStack.lastOrNull() != OwnedPlatformsRoute) {
-                                backStack.add(OwnedPlatformsRoute)
-                            }
+                            backStack.pushIfNotOnTop(OwnedPlatformsRoute)
                         },
                         onReleaseNotificationsClick = {
-                            if (backStack.lastOrNull() != ReleaseNotificationsRoute) {
-                                backStack.add(ReleaseNotificationsRoute)
-                            }
+                            backStack.pushIfNotOnTop(ReleaseNotificationsRoute)
                         },
                         onAccountBackupClick = {
-                            if (backStack.lastOrNull() != AccountBackupRoute) {
-                                backStack.add(AccountBackupRoute)
-                            }
+                            backStack.pushIfNotOnTop(AccountBackupRoute)
                         },
                         onShowWelcomeTourClick = {
-                            if (backStack.lastOrNull() !is OnboardingRoute) {
-                                backStack.add(OnboardingRoute(firstLaunch = false))
-                            }
+                            backStack.pushIfNotOnTop(OnboardingRoute(firstLaunch = false))
                         }
                     )
                 }
@@ -203,10 +177,7 @@ fun QuestLogNavDisplay(
                     WishlistScreen(
                         viewModel = vm,
                         onGameClick = { gameId: Int ->
-                            val nextRoute = GameDetailRoute(gameId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(GameDetailRoute(gameId))
                         },
                         onBackClick = { backStack.removeLastOrNull() }
                     )
@@ -236,10 +207,7 @@ fun QuestLogNavDisplay(
                                 // Replaces the right pane on a wide window and stacks below it.
                                 openSearchDetail(backStack, gameId, twoPaneEnabled)
                             } else {
-                                val nextRoute = GameDetailRoute(gameId)
-                                if (backStack.lastOrNull() != nextRoute) {
-                                    backStack.add(nextRoute)
-                                }
+                                backStack.pushIfNotOnTop(GameDetailRoute(gameId))
                             }
                         }
                     )
@@ -252,10 +220,7 @@ fun QuestLogNavDisplay(
                     EntityDetailScreen(
                         viewModel = vm,
                         onGameClick = { gameId: Int ->
-                            val nextRoute = GameDetailRoute(gameId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(GameDetailRoute(gameId))
                         },
                         onBackClick = { navigateBack(backStack, twoPaneEnabled) }
                     )
@@ -268,10 +233,7 @@ fun QuestLogNavDisplay(
                     EntityDetailScreen(
                         viewModel = vm,
                         onGameClick = { gameId: Int ->
-                            val nextRoute = GameDetailRoute(gameId)
-                            if (backStack.lastOrNull() != nextRoute) {
-                                backStack.add(nextRoute)
-                            }
+                            backStack.pushIfNotOnTop(GameDetailRoute(gameId))
                         },
                         onBackClick = { navigateBack(backStack, twoPaneEnabled) }
                     )

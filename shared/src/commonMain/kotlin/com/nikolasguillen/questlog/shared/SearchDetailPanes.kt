@@ -51,7 +51,7 @@ internal fun searchDetailRun(keys: List<NavKey>): IntRange? = searchDetailRun(
 internal fun openSearchDetail(backStack: MutableList<NavKey>, gameId: Int, twoPaneEnabled: Boolean) {
     val detail = GameDetailRoute(gameId, fromSearch = true)
     if (!twoPaneEnabled) {
-        if (backStack.lastOrNull() != detail) backStack.add(detail)
+        backStack.pushIfNotOnTop(detail)
         return
     }
     val run = searchDetailRun(backStack)

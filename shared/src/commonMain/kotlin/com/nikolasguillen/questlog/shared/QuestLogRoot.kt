@@ -78,10 +78,7 @@ private fun QuestLogContent(
             onDeepLinkConsumed()
             return@LaunchedEffect
         }
-        val nextRoute = GameDetailRoute(gameId)
-        if (backStack.lastOrNull() != nextRoute) {
-            backStack.add(nextRoute)
-        }
+        backStack.pushIfNotOnTop(GameDetailRoute(gameId))
         onDeepLinkConsumed()
     }
 
