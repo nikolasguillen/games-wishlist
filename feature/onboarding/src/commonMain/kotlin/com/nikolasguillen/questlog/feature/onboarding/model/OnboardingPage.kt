@@ -6,6 +6,10 @@ package com.nikolasguillen.questlog.feature.onboarding.model
  */
 internal sealed interface OnboardingPage {
     data object Welcome : OnboardingPage
+
+    /** Signs in to the cloud backup and restores it. First launch only, second page. */
+    data object SignIn : OnboardingPage
+
     data object Discover : OnboardingPage
     data object Lists : OnboardingPage
     data object Radar : OnboardingPage

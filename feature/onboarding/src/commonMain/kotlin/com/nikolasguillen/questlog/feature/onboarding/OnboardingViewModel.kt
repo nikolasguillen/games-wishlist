@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 class OnboardingViewModel(
-    firstLaunch: Boolean,
+    private val firstLaunch: Boolean,
     getKnownPlatformsUseCase: GetKnownPlatformsUseCase,
     private val getSelectedPlatformIdsUseCase: GetSelectedPlatformIdsUseCase,
     private val toggleOwnedPlatformUseCase: ToggleOwnedPlatformUseCase,
@@ -107,6 +107,8 @@ class OnboardingViewModel(
             )
 
             is OnboardingUiEvent.PermissionStateChanged -> onPermissionStateChanged(event.canDeliver)
+            // The sign-in itself arrives with T015; until then nothing sends this event.
+            OnboardingUiEvent.SignInClicked -> Unit
             OnboardingUiEvent.FinishClicked, OnboardingUiEvent.SkipClicked -> complete()
         }
     }
@@ -121,6 +123,9 @@ class OnboardingViewModel(
                 state.copy(
                     contentState = OnboardingContentState.Ready(
                         buildOnboardingPages(
+                            firstLaunch = firstLaunch,
+                            // The account read and the sign-in flow arrive with T015.
+                            offerSignIn = false,
                             requiresRuntimePermission = event.requiresRuntimePermission,
                             canDeliver = event.canDeliver
                         )

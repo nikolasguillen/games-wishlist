@@ -29,6 +29,9 @@ internal sealed interface OnboardingUiEvent {
     /** Notifications can now (or can no longer) be delivered, e.g. after the user changed it in system settings. */
     data class PermissionStateChanged(val canDeliver: Boolean) : OnboardingUiEvent
 
+    /** The provider button on the sign-in page, and also the retry after a sign-in failure. */
+    data object SignInClicked : OnboardingUiEvent
+
     data object FinishClicked : OnboardingUiEvent
 
     /** Leaves the flow from any page. Counts as completing it. */

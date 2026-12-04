@@ -30,14 +30,20 @@ import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_welco
 /**
  * The pages this launch shows, in order.
  *
+ * The sign-in page is second, and only on a first launch where [offerSignIn] says there is no account yet: a replay
+ * from Settings never shows it, and neither does a launch that is already signed in.
+ *
  * The reminders page is last, and only when asking could change something: the device has a runtime
  * notification permission, and notifications cannot be delivered yet.
  */
 internal fun buildOnboardingPages(
+    firstLaunch: Boolean,
+    offerSignIn: Boolean,
     requiresRuntimePermission: Boolean,
     canDeliver: Boolean
 ): List<OnboardingPage> = buildList {
     add(OnboardingPage.Welcome)
+    if (firstLaunch && offerSignIn) add(OnboardingPage.SignIn)
     add(OnboardingPage.Discover)
     add(OnboardingPage.Lists)
     add(OnboardingPage.Radar)
@@ -70,6 +76,9 @@ internal fun OnboardingPage.toInfoUiModel(): OnboardingInfoPageUiModel? = when (
         body = UiText.StringResource(Res.string.onboarding_radar_body),
         icon = Icons.Default.CalendarMonth
     )
+
+    // Its content depends on the step, so the page draws it from SignInStepState.
+    OnboardingPage.SignIn -> null
 
     OnboardingPage.Platforms -> null
 
