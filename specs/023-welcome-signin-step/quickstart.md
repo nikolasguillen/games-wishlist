@@ -51,9 +51,19 @@ The ViewModel tests must cover these cases (transitions are in [data-model.md](.
 | 11 | Settings → "Show welcome tour" | Skip on every page, no sign-in page; Skip or Get started returns to Settings | US4, FR-004, SC-004 |
 | 12 | Kill during sign-in or restore, relaunch | Flow starts at page 1; completion was not recorded | Edge case, FR-013 |
 
+### Results (Android, 2026-12-05)
+
+Run by the owner on Android. All scenarios passed except scenario 6, which was left out of scope.
+
+| # | Result |
+|---|---|
+| 1–4, 7–12 | Passed |
+| 5 | Passed. The offline sign-in shows the `NoNetwork` text, "No internet connection. Check your network and try again." |
+| 6 | Not run: out of scope |
+
 ## Other platforms
 
 | Platform | Command | What to check | Status |
 |---|---|---|---|
-| iOS simulator | `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q`, then `xcodebuild …` (see `CLAUDE.md`) | Scenarios 1, 4 and 11. Sign in with Apple fails with "Invalid client" on the simulator (`docs/tech-debt.md`), which exercises the `Failed` → continue path. Scenarios 2, 3 and 7 (and so the restore and the pre-filled platform step) need a device with a paid developer membership. | Not run until run |
-| Desktop | `./gradlew :desktopApp:run` | Scenarios 1, 2, 4 and 11 with the browser Google sign-in | Not run until run |
+| iOS simulator | `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q`, then `xcodebuild …` (see `CLAUDE.md`) | Scenarios 1, 4 and 11. Sign in with Apple fails with "Invalid client" on the simulator (`docs/tech-debt.md`), which exercises the `Failed` → continue path. Scenarios 2, 3 and 7 (and so the restore and the pre-filled platform step) need a device with a paid developer membership. | Not run (only the framework build passed) |
+| Desktop | `./gradlew :desktopApp:run` | Scenarios 1, 2, 4 and 11 with the browser Google sign-in | Not run (only `:desktopApp:compileKotlin` passed) |
