@@ -28,6 +28,11 @@
     <string name="onboarding_reminders_allow">Allow notifications</string>
     <string name="onboarding_reminders_not_now">Not now</string>
 
+    <string name="onboarding_sign_in_headline">Bring your lists with you</string>
+    <string name="onboarding_sign_in_body">Sign in to back up your lists, saved games and owned platforms, and get them back on a new phone. If your account already has a backup, it comes back now.</string>
+    <string name="onboarding_restoring">Restoring your data…</string>
+    <string name="onboarding_signed_in">Signed in</string>
+    <string name="onboarding_signed_in_restored">Your lists, saved games and platforms are back.</string>
     <string name="onboarding_sign_in_cancelled">Signing in is optional. You can try again, or continue without an account and sign in later from Settings.</string>
 
     <string name="onboarding_skip">Skip</string>

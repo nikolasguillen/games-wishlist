@@ -7,6 +7,9 @@ import com.nikolasguillen.questlog.core.ui.model.UiText
 @Immutable
 internal sealed interface SignInStepState {
 
+    /** A sign-in or a restore is running: the page must not be left, and no second one may start, until it ends. */
+    val isBusy: Boolean get() = this is SigningIn || this is Restoring
+
     /** Nothing started yet. The page explains the backup and offers the provider button. */
     data object Idle : SignInStepState
 

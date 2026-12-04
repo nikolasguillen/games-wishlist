@@ -36,6 +36,8 @@ import com.nikolasguillen.questlog.feature.onboarding.components.OnboardingBotto
 import com.nikolasguillen.questlog.feature.onboarding.components.OnboardingInfoPage
 import com.nikolasguillen.questlog.feature.onboarding.components.OnboardingPlatformsPage
 import com.nikolasguillen.questlog.feature.onboarding.components.OnboardingRemindersPage
+import com.nikolasguillen.questlog.feature.onboarding.components.OnboardingSignInPage
+import com.nikolasguillen.questlog.feature.onboarding.mapper.showsPrimaryAction
 import com.nikolasguillen.questlog.feature.onboarding.mapper.toInfoUiModel
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingContentState
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingPage
@@ -154,11 +156,15 @@ private fun OnboardingPager(
         scope.launch { pagerState.animateScrollToPage(page) }
     }
 
-    // On the first page back leaves the flow like on any root screen; from then on it goes one page back.
+    // A sign-in or a restore must not be left mid-way: back, swipe and the bar's Back all wait for it.
+    val busy = state.signInStep.isBusy
+
+    // On the first page back leaves the flow like on any root screen; from then on it goes one page back. While busy
+    // the handler stays registered and does nothing, so the system gesture cannot pop the screen mid-restore.
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = pagerState.currentPage > 0,
-        onBackCompleted = { scrollToPage(pagerState.currentPage - 1) }
+        isBackEnabled = busy || pagerState.currentPage > 0,
+        onBackCompleted = { if (!busy) scrollToPage(pagerState.currentPage - 1) }
     )
 
     Column(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
@@ -177,6 +183,7 @@ private fun OnboardingPager(
         }
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = !busy,
             modifier = Modifier.weight(1f)
         ) { index ->
             when (val page = pages[index]) {
@@ -195,6 +202,12 @@ private fun OnboardingPager(
                     onNotNowClick = { onEvent(OnboardingUiEvent.NotNowClicked) }
                 )
 
+                OnboardingPage.SignIn -> OnboardingSignInPage(
+                    signInStep = state.signInStep,
+                    signInProvider = state.signInProvider,
+                    onSignInClick = { onEvent(OnboardingUiEvent.SignInClicked) }
+                )
+
                 else -> page.toInfoUiModel()?.let { OnboardingInfoPage(page = it) }
             }
         }
@@ -202,7 +215,9 @@ private fun OnboardingPager(
             pagerState = pagerState,
             onBack = { scrollToPage(pagerState.currentPage - 1) },
             onNext = { scrollToPage(pagerState.currentPage + 1) },
-            onFinish = { onEvent(OnboardingUiEvent.FinishClicked) }
+            onFinish = { onEvent(OnboardingUiEvent.FinishClicked) },
+            showPrimaryAction = state.showsPrimaryAction(pages[pagerState.currentPage]),
+            backEnabled = !busy
         )
     }
 }

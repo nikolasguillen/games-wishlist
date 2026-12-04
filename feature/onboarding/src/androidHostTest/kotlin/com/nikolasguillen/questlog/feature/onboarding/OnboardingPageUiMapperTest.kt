@@ -1,11 +1,20 @@
 package com.nikolasguillen.questlog.feature.onboarding
 
+import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.feature.onboarding.mapper.buildOnboardingPages
+import com.nikolasguillen.questlog.feature.onboarding.mapper.showsPrimaryAction
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingPage
+import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiState
+import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Covers which pages a launch gets: the sign-in page only on a first launch with no account, the reminders page last. */
+/**
+ * Covers which pages a launch gets (the sign-in page only on a first launch with no account, the reminders page last)
+ * and when the bottom bar offers Next on the sign-in page.
+ */
 class OnboardingPageUiMapperTest {
 
     private val tour = listOf(
@@ -52,5 +61,41 @@ class OnboardingPageUiMapperTest {
         )
 
         assertEquals(listOf(OnboardingPage.Welcome) + tour + OnboardingPage.Reminders, pages)
+    }
+
+    @Test
+    fun `the bar hides Next on the sign-in page until the user is signed in`() {
+        val error = UiText.DynamicString("error")
+        listOf(
+            SignInStepState.Idle,
+            SignInStepState.SigningIn,
+            SignInStepState.Restoring,
+            SignInStepState.SignInFailed(error),
+            SignInStepState.RestoreFailed(error)
+        ).forEach { step ->
+            assertFalse(step.toString(), OnboardingUiState(signInStep = step).showsPrimaryAction(OnboardingPage.SignIn))
+        }
+        assertTrue(OnboardingUiState(signInStep = SignInStepState.SignedIn(restored = false)).showsPrimaryAction(OnboardingPage.SignIn))
+    }
+
+    @Test
+    fun `the bar shows Next on every other page whatever the sign-in step`() {
+        val busy = OnboardingUiState(signInStep = SignInStepState.Restoring)
+
+        (tour + OnboardingPage.Welcome + OnboardingPage.Reminders).forEach { page ->
+            assertTrue(page.toString(), busy.showsPrimaryAction(page))
+        }
+    }
+
+    @Test
+    fun `only a running sign-in or restore is busy`() {
+        val error = UiText.DynamicString("error")
+
+        assertTrue(SignInStepState.SigningIn.isBusy)
+        assertTrue(SignInStepState.Restoring.isBusy)
+        assertFalse(SignInStepState.Idle.isBusy)
+        assertFalse(SignInStepState.SignInFailed(error).isBusy)
+        assertFalse(SignInStepState.RestoreFailed(error).isBusy)
+        assertFalse(SignInStepState.SignedIn(restored = true).isBusy)
     }
 }

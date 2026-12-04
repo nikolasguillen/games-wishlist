@@ -31,6 +31,10 @@ import org.jetbrains.compose.resources.stringResource
  * Back, the position indicator and Next — which becomes "Get started" on the last page.
  *
  * The side slots share the width equally, so the indicator stays centred whether or not Back is shown.
+ *
+ * @param showPrimaryAction false hides Next / "Get started" while a page has its own way forward (the sign-in page
+ * until it is done). Its slot stays, so the indicator does not move.
+ * @param backEnabled false while a page runs something that must not be left mid-way (a sign-in or a restore).
  */
 @Composable
 internal fun OnboardingBottomBar(
@@ -38,7 +42,9 @@ internal fun OnboardingBottomBar(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onFinish: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPrimaryAction: Boolean = true,
+    backEnabled: Boolean = true
 ) {
     val spacing = MaterialTheme.spacing
     val isFirstPage = pagerState.currentPage == 0
@@ -60,6 +66,7 @@ internal fun OnboardingBottomBar(
             if (!isFirstPage) {
                 CustomTextButton(
                     onClick = onBack,
+                    enabled = backEnabled
                 ) {
                     Text(text = stringResource(Res.string.onboarding_back))
                 }
@@ -72,12 +79,14 @@ internal fun OnboardingBottomBar(
             modifier = Modifier.semantics { contentDescription = positionDescription }
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            Button(onClick = if (isLastPage) onFinish else onNext) {
-                Text(
-                    text = stringResource(
-                        if (isLastPage) Res.string.onboarding_get_started else Res.string.onboarding_next
+            if (showPrimaryAction) {
+                Button(onClick = if (isLastPage) onFinish else onNext) {
+                    Text(
+                        text = stringResource(
+                            if (isLastPage) Res.string.onboarding_get_started else Res.string.onboarding_next
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -92,6 +101,21 @@ private fun OnboardingBottomBarPreview() {
             onBack = {},
             onNext = {},
             onFinish = {}
+        )
+    }
+}
+
+@QuestLogPreviews
+@Composable
+private fun OnboardingBottomBarBusyPreview() {
+    QuestLogTheme {
+        OnboardingBottomBar(
+            pagerState = rememberPagerState(initialPage = 1) { 4 },
+            onBack = {},
+            onNext = {},
+            onFinish = {},
+            showPrimaryAction = false,
+            backEnabled = false
         )
     }
 }

@@ -172,6 +172,7 @@ class OnboardingViewModel(
     // Sign-in and restore never record the flow as completed (FR-013): only FinishClicked and a replay's Skip do.
     private fun signIn() {
         val step = _uiState.value.signInStep
+        // Covers isBusy too: only an untouched page or a failed sign-in can start one.
         if (step != SignInStepState.Idle && step !is SignInStepState.SignInFailed) return
         setSignInStep(SignInStepState.SigningIn)
         viewModelScope.launch {
