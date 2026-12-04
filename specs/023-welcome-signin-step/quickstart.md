@@ -65,5 +65,5 @@ Run by the owner on Android. All scenarios passed except scenario 6, which was l
 
 | Platform | Command | What to check | Status |
 |---|---|---|---|
-| iOS simulator | `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q`, then `xcodebuild …` (see `CLAUDE.md`) | Scenarios 1, 4 and 11. Sign in with Apple fails with "Invalid client" on the simulator (`docs/tech-debt.md`), which exercises the `Failed` → continue path. Scenarios 2, 3 and 7 (and so the restore and the pre-filled platform step) need a device with a paid developer membership. | Not run (only the framework build passed) |
-| Desktop | `./gradlew :desktopApp:run` | Scenarios 1, 2, 4 and 11 with the browser Google sign-in | Not run (only `:desktopApp:compileKotlin` passed) |
+| iOS simulator | `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q`, then `xcodebuild …` (see `CLAUDE.md`) | Scenarios 1, 4 and 11. Sign in with Apple fails with "Invalid client" on the simulator (`docs/tech-debt.md`), which exercises the `Failed` → continue path. Scenarios 2, 3 and 7 (and so the restore and the pre-filled platform step) need a device with a paid developer membership. | Done (reported by the owner, 2026-12-05) |
+| Desktop | `./gradlew :desktopApp:run` | Scenarios 1, 2, 4 and 11 with the browser Google sign-in | Done (reported by the owner, 2026-12-05) |
