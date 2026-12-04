@@ -792,4 +792,55 @@ class OnboardingViewModelTest {
         coVerify(exactly = 0) { restoreBackupUseCase() }
         effectJob.cancel()
     }
+
+    // ---- continuing past the sign-in page ----
+
+    @Test
+    fun `continuing without an account opens the rest of the tour and records nothing`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.reachablePageCount)
+
+        viewModel.onEvent(OnboardingUiEvent.ContinuePastSignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(pagesWithSignIn.size, viewModel.uiState.value.reachablePageCount)
+        assertEquals(SignInStepState.Idle, viewModel.signInStep())
+        coVerify(exactly = 0) { completeOnboardingUseCase() }
+        coVerify(exactly = 0) { signInUseCase(any()) }
+    }
+
+    @Test
+    fun `continuing is ignored while a sign-in runs`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { signInUseCase(any()) } coAnswers {
+            gate.await()
+            AppResult.failure(RepositoryError.SignInCancelled)
+        }
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        runCurrent()
+        viewModel.onEvent(OnboardingUiEvent.ContinuePastSignInClicked)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.continuedPastSignIn)
+    }
+
+    @Test
+    fun `continuing after a failed restore opens the rest of the tour`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = createViewModel()
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.reachablePageCount)
+
+        viewModel.onEvent(OnboardingUiEvent.ContinuePastSignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(pagesWithSignIn.size, viewModel.uiState.value.reachablePageCount)
+    }
 }

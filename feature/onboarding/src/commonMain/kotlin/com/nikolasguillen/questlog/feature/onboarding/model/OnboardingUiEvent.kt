@@ -32,6 +32,12 @@ internal sealed interface OnboardingUiEvent {
     /** The provider button on the sign-in page, and also the retry after a sign-in failure. */
     data object SignInClicked : OnboardingUiEvent
 
+    /**
+     * "Continue without an account" on the sign-in page, and "Continue" after a failed restore. Lets the pager reach the
+     * pages after the sign-in page. Not a Skip: the tour goes on and nothing is recorded.
+     */
+    data object ContinuePastSignInClicked : OnboardingUiEvent
+
     /** "Try again" after a failed restore. Re-runs the restore, not the sign-in. */
     data object RestoreRetryClicked : OnboardingUiEvent
 

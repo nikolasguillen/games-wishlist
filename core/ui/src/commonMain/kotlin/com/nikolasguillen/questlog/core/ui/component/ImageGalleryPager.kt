@@ -96,12 +96,17 @@ fun ImageGalleryPager(
     }
 }
 
+/**
+ * One dot per page, the current one stretched. [pageCount] defaults to the pager's own; pass a larger one when the
+ * pager holds only the pages reachable so far but the indicator should still show the whole sequence.
+ */
 @Composable
 fun CustomPagerIndicator(
     pagerState: PagerState,
     modifier: Modifier = Modifier,
     currentIndicatorColor: Color,
-    indicatorColor: Color
+    indicatorColor: Color,
+    pageCount: Int = pagerState.pageCount
 ) {
     val spacing = MaterialTheme.spacing
     val baseWidth = spacing.medium
@@ -118,7 +123,7 @@ fun CustomPagerIndicator(
             derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
         }
 
-        repeat(pagerState.pageCount) { index ->
+        repeat(pageCount) { index ->
             val distance = abs(index - scrollPosition)
             val width = lerp(
                 start = baseWidth,

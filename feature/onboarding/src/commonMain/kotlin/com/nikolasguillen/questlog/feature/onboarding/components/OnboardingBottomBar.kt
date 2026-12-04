@@ -32,6 +32,9 @@ import org.jetbrains.compose.resources.stringResource
  *
  * The side slots share the width equally, so the indicator stays centred whether or not Back is shown.
  *
+ * @param pageCount every page of the flow. The pager may hold fewer for now (see `OnboardingUiState.reachablePageCount`),
+ * but the indicator, the position read out and the last-page check go by the whole flow.
+ *
  * @param showPrimaryAction false hides Next / "Get started" while a page has its own way forward (the sign-in page
  * until it is done). Its slot stays, so the indicator does not move.
  * @param backEnabled false while a page runs something that must not be left mid-way (a sign-in or a restore).
@@ -39,6 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun OnboardingBottomBar(
     pagerState: PagerState,
+    pageCount: Int,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onFinish: () -> Unit,
@@ -48,11 +52,11 @@ internal fun OnboardingBottomBar(
 ) {
     val spacing = MaterialTheme.spacing
     val isFirstPage = pagerState.currentPage == 0
-    val isLastPage = pagerState.currentPage == pagerState.pageCount - 1
+    val isLastPage = pagerState.currentPage == pageCount - 1
     val positionDescription = stringResource(
         Res.string.onboarding_page_position,
         pagerState.currentPage + 1,
-        pagerState.pageCount
+        pageCount
     )
 
     Row(
@@ -76,6 +80,7 @@ internal fun OnboardingBottomBar(
             pagerState = pagerState,
             currentIndicatorColor = MaterialTheme.colorScheme.primary,
             indicatorColor = MaterialTheme.colorScheme.outlineVariant,
+            pageCount = pageCount,
             modifier = Modifier.semantics { contentDescription = positionDescription }
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -98,6 +103,7 @@ private fun OnboardingBottomBarPreview() {
     QuestLogTheme {
         OnboardingBottomBar(
             pagerState = rememberPagerState(initialPage = 1) { 4 },
+            pageCount = 4,
             onBack = {},
             onNext = {},
             onFinish = {}
@@ -111,6 +117,7 @@ private fun OnboardingBottomBarBusyPreview() {
     QuestLogTheme {
         OnboardingBottomBar(
             pagerState = rememberPagerState(initialPage = 1) { 4 },
+            pageCount = 4,
             onBack = {},
             onNext = {},
             onFinish = {},

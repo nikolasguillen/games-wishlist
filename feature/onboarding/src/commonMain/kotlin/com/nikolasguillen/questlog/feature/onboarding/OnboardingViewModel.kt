@@ -140,6 +140,7 @@ class OnboardingViewModel(
             is OnboardingUiEvent.PermissionStateChanged -> onPermissionStateChanged(event.canDeliver)
             OnboardingUiEvent.SignInClicked -> signIn()
             OnboardingUiEvent.RestoreRetryClicked -> retryRestore()
+            OnboardingUiEvent.ContinuePastSignInClicked -> continuePastSignIn()
             OnboardingUiEvent.FinishClicked -> complete()
             // A first launch cannot be skipped: the sign-in page's own exit is the way past it.
             OnboardingUiEvent.SkipClicked -> if (_uiState.value.canSkip) complete()
@@ -201,6 +202,12 @@ class OnboardingViewModel(
                 setSignInStep(SignInStepState.SignInFailed(RepositoryError.Unknown(e).toUiText()))
             }
         }
+    }
+
+    // The exit buttons are not shown while a sign-in or restore runs; the guard keeps a late tap from leaving mid-way.
+    private fun continuePastSignIn() {
+        if (_uiState.value.signInStep.isBusy) return
+        _uiState.update { it.copy(continuedPastSignIn = true) }
     }
 
     // Only after a failed restore: the user is already signed in, so the sign-in is not run again. Restoring is set

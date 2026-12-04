@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.Lifecycle
@@ -47,6 +48,7 @@ import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiEvent
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiState
 import com.nikolasguillen.questlog.feature.onboarding.resources.Res
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_skip
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -146,7 +148,9 @@ private fun OnboardingPager(
     onEvent: (OnboardingUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pagerState = rememberPagerState { pages.size }
+    // Grows once the sign-in page is passed: until then the pages after it are not in the pager, so a swipe cannot
+    // skip past it.
+    val pagerState = rememberPagerState { state.reachablePageCount }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -212,8 +216,16 @@ private fun OnboardingPager(
                     signInStep = state.signInStep,
                     signInProvider = state.signInProvider,
                     onSignInClick = { onEvent(OnboardingUiEvent.SignInClicked) },
-                    // Page navigation only: nothing is recorded, and the tour goes on.
-                    onContinueClick = { scrollToPage(pagerState.currentPage + 1) },
+                    // Nothing is recorded and the tour goes on. The next page joins the pager only once the state says
+                    // so, so the scroll waits for it.
+                    onContinueClick = {
+                        val nextPage = pagerState.currentPage + 1
+                        onEvent(OnboardingUiEvent.ContinuePastSignInClicked)
+                        scope.launch {
+                            snapshotFlow { pagerState.pageCount }.first { it > nextPage }
+                            pagerState.animateScrollToPage(nextPage)
+                        }
+                    },
                     onRestoreRetryClick = { onEvent(OnboardingUiEvent.RestoreRetryClicked) }
                 )
 
@@ -222,6 +234,7 @@ private fun OnboardingPager(
         }
         OnboardingBottomBar(
             pagerState = pagerState,
+            pageCount = pages.size,
             onBack = { scrollToPage(pagerState.currentPage - 1) },
             onNext = { scrollToPage(pagerState.currentPage + 1) },
             onFinish = { onEvent(OnboardingUiEvent.FinishClicked) },
