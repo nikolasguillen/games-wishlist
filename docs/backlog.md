@@ -89,6 +89,31 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - Relationship with in-app purchase (if any) is undefined — coordinate with the owner first
   - Open questions: should a user gain pro mid-session (refresh needed?), or only on next app launch?
 
+### Restore the backup automatically on sign-in, and offer a merge when the device already has data
+- **Added:** 2026-12-04
+- **Why:** signing in should bring the account's data back without the user having to find "Restore" in Settings. The longer-term goal is a seamless experience across many devices, mainly mobile and desktop, so this is a step towards sync
+- **Scope:**
+  - Signing in from Settings → Account & backup restores the backup automatically when the device has no user data
+  - When the device already has data, signing in asks the user to choose between three options:
+    - restore the cloud backup, losing the device data
+    - push the device data, replacing the cloud backup
+    - merge the device data and the cloud data
+  - The order of the options is still to be decided
+  - The first-launch sign-in page (spec 023) is left out: a new install has no saved data, so it keeps restoring without asking
+- **Where:** `feature/settings/.../AccountBackupViewModel.kt` (`signIn()` only reports "signed in"; `restore()` asks for confirmation when `hasLocalUserDataUseCase()` is true); `core/domain/.../usecase/backup/RestoreBackupUseCase.kt`; `core/data/.../repository/BackupRepositoryImpl.kt`; `core/database/.../dao/UserDataDao.kt` (`replaceUserData`, one transaction)
+- **Notes:**
+  - This reverses a recorded decision: `specs/016-cloud-backup-restore/spec.md` FR-018 says a restore "MUST NOT merge the two". It needs its own spec
+  - The merge method is still to be designed. A proposal, not decided:
+    - Games: union by IGDB game ID
+    - Lists: match by ID. Unverified whether list IDs are stable across devices or local auto-increments; if they are local, matching by name would break the "never by name" rule
+    - List membership and owned platforms: union
+    - Conflicts on the same game's status, priority or notes: needs a rule. "Newest wins" needs per-row modification timestamps, which the entities do not appear to have (unverified)
+    - Deletions: a plain union brings back games deleted on one side. Avoiding that needs deletion markers ("tombstones")
+  - Since the goal is sync across devices, the merge rules should be designed as sync rules from the start, not as a one-off merge
+  - After a merge, the merged result should probably be backed up straight away, or the cloud and the device disagree
+  - `UserDataDao.hasUserData` counts a device with only the seeded default list as empty (see `docs/tech-debt.md`), so that device would restore automatically without being asked
+  - Related: "Continuous automatic backup to Firebase on data changes" in this file; the two should be designed together
+
 ## Tech debt
 
 ## Improvements
