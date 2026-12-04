@@ -13,5 +13,7 @@ internal data class OnboardingUiState(
     val reminderStep: ReminderStepState = ReminderStepState.Undecided,
     /** Which provider the sign-in page offers on this platform. */
     val signInProvider: AuthProvider = AuthProvider.GOOGLE,
-    val signInStep: SignInStepState = SignInStepState.Idle
+    val signInStep: SignInStepState = SignInStepState.Idle,
+    /** False on a first launch: there is no Skip, and the sign-in page's "Continue without an account" is the way past it. */
+    val canSkip: Boolean = true
 )

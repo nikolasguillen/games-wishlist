@@ -59,7 +59,9 @@ class OnboardingViewModel(
     private val restoreBackupUseCase: RestoreBackupUseCase
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState(signInProvider = getSignInProviderUseCase()))
+    private val _uiState = MutableStateFlow(
+        OnboardingUiState(signInProvider = getSignInProviderUseCase(), canSkip = !firstLaunch)
+    )
     internal val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private val _uiEffect = Channel<OnboardingUiEffect>(Channel.BUFFERED)
@@ -137,7 +139,10 @@ class OnboardingViewModel(
 
             is OnboardingUiEvent.PermissionStateChanged -> onPermissionStateChanged(event.canDeliver)
             OnboardingUiEvent.SignInClicked -> signIn()
-            OnboardingUiEvent.FinishClicked, OnboardingUiEvent.SkipClicked -> complete()
+            OnboardingUiEvent.RestoreRetryClicked -> retryRestore()
+            OnboardingUiEvent.FinishClicked -> complete()
+            // A first launch cannot be skipped: the sign-in page's own exit is the way past it.
+            OnboardingUiEvent.SkipClicked -> if (_uiState.value.canSkip) complete()
         }
     }
 
@@ -196,6 +201,14 @@ class OnboardingViewModel(
                 setSignInStep(SignInStepState.SignInFailed(RepositoryError.Unknown(e).toUiText()))
             }
         }
+    }
+
+    // Only after a failed restore: the user is already signed in, so the sign-in is not run again. Restoring is set
+    // before the coroutine starts, so a second tap finds the step busy.
+    private fun retryRestore() {
+        if (_uiState.value.signInStep !is SignInStepState.RestoreFailed) return
+        setSignInStep(SignInStepState.Restoring)
+        viewModelScope.launch { restoreFromBackup() }
     }
 
     // Reads the backup and restores it with no confirmation: a first launch has nothing local to protect. An account

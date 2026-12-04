@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -168,17 +169,22 @@ private fun OnboardingPager(
     )
 
     Column(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
-        // Skip is on every page, the last one included, because FR-004 promises a way out from anywhere.
+        // A replay has Skip on every page, the last one included. A first launch has none: the sign-in page's
+        // "Continue without an account" is the way past it, and the rest of the tour is a few taps of Next. The row
+        // keeps its height either way, so the pages sit at the same place on both kinds of launch.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .padding(horizontal = MaterialTheme.spacing.large),
             horizontalArrangement = Arrangement.End
         ) {
-            CustomTextButton(
-                onClick = { onEvent(OnboardingUiEvent.SkipClicked) },
-            ) {
-                Text(text = stringResource(Res.string.onboarding_skip))
+            if (state.canSkip) {
+                CustomTextButton(
+                    onClick = { onEvent(OnboardingUiEvent.SkipClicked) },
+                ) {
+                    Text(text = stringResource(Res.string.onboarding_skip))
+                }
             }
         }
         HorizontalPager(
@@ -205,7 +211,10 @@ private fun OnboardingPager(
                 OnboardingPage.SignIn -> OnboardingSignInPage(
                     signInStep = state.signInStep,
                     signInProvider = state.signInProvider,
-                    onSignInClick = { onEvent(OnboardingUiEvent.SignInClicked) }
+                    onSignInClick = { onEvent(OnboardingUiEvent.SignInClicked) },
+                    // Page navigation only: nothing is recorded, and the tour goes on.
+                    onContinueClick = { scrollToPage(pagerState.currentPage + 1) },
+                    onRestoreRetryClick = { onEvent(OnboardingUiEvent.RestoreRetryClicked) }
                 )
 
                 else -> page.toInfoUiModel()?.let { OnboardingInfoPage(page = it) }

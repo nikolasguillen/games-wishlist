@@ -18,6 +18,7 @@ import com.nikolasguillen.questlog.core.model.AuthProvider
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.Platform
 import com.nikolasguillen.questlog.core.model.RepositoryError
+import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.core.ui.model.PlatformPickerContentState
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingContentState
@@ -49,6 +50,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -191,8 +193,8 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `SkipClicked records completion once and emits Finished`() = runTest(testDispatcher) {
-        val viewModel = createViewModel()
+    fun `on a replay SkipClicked records completion once and emits Finished`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = false)
         val effects = mutableListOf<OnboardingUiEffect>()
         val effectJob = launch { viewModel.uiEffect.collect { effects.add(it) } }
         advanceUntilIdle()
@@ -206,8 +208,8 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `SkipClicked followed by FinishClicked still emits a single Finished`() = runTest(testDispatcher) {
-        val viewModel = createViewModel()
+    fun `on a replay SkipClicked followed by FinishClicked still emits a single Finished`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = false)
         val effects = mutableListOf<OnboardingUiEffect>()
         val effectJob = launch { viewModel.uiEffect.collect { effects.add(it) } }
         advanceUntilIdle()
@@ -624,5 +626,102 @@ class OnboardingViewModelTest {
 
         assertEquals(SignInStepState.SignedIn(restored = true), viewModel.signInStep())
         coVerify(exactly = 0) { completeOnboardingUseCase() }
+    }
+
+    // ---- never trapped, never skipped ----
+
+    @Test
+    fun `a first launch cannot be skipped`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = true)
+        val effects = mutableListOf<OnboardingUiEffect>()
+        val effectJob = launch { viewModel.uiEffect.collect { effects.add(it) } }
+        advanceUntilIdle()
+
+        viewModel.onEvent(OnboardingUiEvent.SkipClicked)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.canSkip)
+        coVerify(exactly = 0) { completeOnboardingUseCase() }
+        assertTrue(effects.isEmpty())
+        effectJob.cancel()
+    }
+
+    @Test
+    fun `an offline sign-in ends in SignInFailed with the no-network text`() = runTest(testDispatcher) {
+        coEvery { signInUseCase(any()) } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.SignInFailed(RepositoryError.NoNetwork.toUiText()), viewModel.signInStep())
+    }
+
+    @Test
+    fun `a second tap while signing in calls the sign-in once`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { signInUseCase(any()) } coAnswers {
+            gate.await()
+            AppResult.success(account)
+        }
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        runCurrent()
+        assertEquals(SignInStepState.SigningIn, viewModel.signInStep())
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { signInUseCase(any()) }
+    }
+
+    @Test
+    fun `a backup read failure ends in RestoreFailed without restoring`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.RestoreFailed(RepositoryError.NoNetwork.toUiText()), viewModel.signInStep())
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+    }
+
+    @Test
+    fun `retrying a failed restore restores again without signing in again`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.success(backupInfo)
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.BackupUnreadable)
+        val viewModel = createViewModel()
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+        assertEquals(SignInStepState.RestoreFailed(RepositoryError.BackupUnreadable.toUiText()), viewModel.signInStep())
+
+        coEvery { restoreBackupUseCase() } returns AppResult.success(backupInfo)
+        viewModel.onEvent(OnboardingUiEvent.RestoreRetryClicked)
+        assertEquals(SignInStepState.Restoring, viewModel.signInStep())
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.SignedIn(restored = true), viewModel.signInStep())
+        coVerify(exactly = 1) { signInUseCase(any()) }
+        coVerify(exactly = 2) { restoreBackupUseCase() }
+    }
+
+    @Test
+    fun `a failed restore ignores a sign-in tap and a restore retry ignores any other step`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.RestoreRetryClicked)
+        advanceUntilIdle()
+        assertEquals(SignInStepState.Idle, viewModel.signInStep())
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.signInStep() is SignInStepState.RestoreFailed)
+        coVerify(exactly = 1) { signInUseCase(any()) }
     }
 }

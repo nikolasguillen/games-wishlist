@@ -32,8 +32,11 @@ internal sealed interface OnboardingUiEvent {
     /** The provider button on the sign-in page, and also the retry after a sign-in failure. */
     data object SignInClicked : OnboardingUiEvent
 
+    /** "Try again" after a failed restore. Re-runs the restore, not the sign-in. */
+    data object RestoreRetryClicked : OnboardingUiEvent
+
     data object FinishClicked : OnboardingUiEvent
 
-    /** Leaves the flow from any page. Counts as completing it. */
+    /** Leaves the flow from any page of a replay. Counts as completing it. Ignored on a first launch, which has no Skip. */
     data object SkipClicked : OnboardingUiEvent
 }

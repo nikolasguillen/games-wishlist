@@ -33,6 +33,10 @@
     <string name="onboarding_restoring">Restoring your data…</string>
     <string name="onboarding_signed_in">Signed in</string>
     <string name="onboarding_signed_in_restored">Your lists, saved games and platforms are back.</string>
+    <string name="onboarding_continue_without_account">Continue without an account</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_try_again">Try again</string>
+    <string name="onboarding_restore_failed_later">You are signed in. You can restore your backup later from Settings → Account &amp; backup.</string>
     <string name="onboarding_sign_in_cancelled">Signing in is optional. You can try again, or continue without an account and sign in later from Settings.</string>
 
     <string name="onboarding_skip">Skip</string>

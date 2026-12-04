@@ -2,7 +2,9 @@ package com.nikolasguillen.questlog.feature.onboarding.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,15 +19,20 @@ import com.nikolasguillen.questlog.core.designsystem.theme.QuestLogPreviews
 import com.nikolasguillen.questlog.core.designsystem.theme.QuestLogTheme
 import com.nikolasguillen.questlog.core.designsystem.theme.spacing
 import com.nikolasguillen.questlog.core.model.AuthProvider
+import com.nikolasguillen.questlog.core.ui.component.CustomTextButton
 import com.nikolasguillen.questlog.core.ui.component.ProviderSignInButton
 import com.nikolasguillen.questlog.core.ui.mapper.toSignInLabelUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.feature.onboarding.mapper.signInInfoUiModel
 import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
 import com.nikolasguillen.questlog.feature.onboarding.resources.Res
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_continue
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_continue_without_account
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_restore_failed_later
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_restoring
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in
 import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_signed_in_restored
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_try_again
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -34,12 +41,20 @@ import org.jetbrains.compose.resources.stringResource
  *
  * A sign-in to an account with no backup ends in [SignInStepState.SignedIn] with `restored = false`, and then the page
  * says only that the user is signed in: nothing about restoring, since there was nothing to restore (FR-007).
+ *
+ * The page is never a dead end: while nothing runs it always offers a way on, "Continue without an account" before a
+ * sign-in and "Continue" after a failed restore. Both only move to the next page and record nothing.
+ *
+ * @param onContinueClick moves to the next page. Not a Skip: the tour goes on.
+ * @param onRestoreRetryClick "Try again" after a failed restore, which re-runs the restore and not the sign-in.
  */
 @Composable
 internal fun OnboardingSignInPage(
     signInStep: SignInStepState,
     signInProvider: AuthProvider,
     onSignInClick: () -> Unit,
+    onContinueClick: () -> Unit,
+    onRestoreRetryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     OnboardingInfoPage(page = signInInfoUiModel(), modifier = modifier) {
@@ -50,9 +65,14 @@ internal fun OnboardingSignInPage(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large)
         ) {
             when (signInStep) {
-                SignInStepState.Idle, SignInStepState.SigningIn -> SignInButton(
+                SignInStepState.Idle -> {
+                    SignInButton(signInProvider = signInProvider, loading = false, onClick = onSignInClick)
+                    ExitButton(text = stringResource(Res.string.onboarding_continue_without_account), onClick = onContinueClick)
+                }
+
+                SignInStepState.SigningIn -> SignInButton(
                     signInProvider = signInProvider,
-                    loading = signInStep == SignInStepState.SigningIn,
+                    loading = true,
                     onClick = onSignInClick
                 )
 
@@ -64,9 +84,17 @@ internal fun OnboardingSignInPage(
                 is SignInStepState.SignInFailed -> {
                     StatusText(text = signInStep.message.asString(), isError = true)
                     SignInButton(signInProvider = signInProvider, loading = false, onClick = onSignInClick)
+                    ExitButton(text = stringResource(Res.string.onboarding_continue_without_account), onClick = onContinueClick)
                 }
 
-                is SignInStepState.RestoreFailed -> StatusText(text = signInStep.message.asString(), isError = true)
+                is SignInStepState.RestoreFailed -> {
+                    StatusText(text = signInStep.message.asString(), isError = true)
+                    StatusText(text = stringResource(Res.string.onboarding_restore_failed_later))
+                    Button(onClick = onRestoreRetryClick, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(Res.string.onboarding_try_again))
+                    }
+                    ExitButton(text = stringResource(Res.string.onboarding_continue), onClick = onContinueClick)
+                }
 
                 is SignInStepState.SignedIn -> {
                     StatusText(text = stringResource(Res.string.onboarding_signed_in))
@@ -91,6 +119,13 @@ private fun SignInButton(signInProvider: AuthProvider, loading: Boolean, onClick
 }
 
 @Composable
+private fun ExitButton(text: String, onClick: () -> Unit) {
+    CustomTextButton(onClick = onClick) {
+        Text(text = text)
+    }
+}
+
+@Composable
 private fun StatusText(text: String, isError: Boolean = false) {
     Text(
         text = text,
@@ -104,7 +139,7 @@ private fun StatusText(text: String, isError: Boolean = false) {
 @Composable
 private fun OnboardingSignInPageIdlePreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.Idle, AuthProvider.GOOGLE, onSignInClick = {})
+        OnboardingSignInPage(SignInStepState.Idle, AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
     }
 }
 
@@ -112,7 +147,7 @@ private fun OnboardingSignInPageIdlePreview() {
 @Composable
 private fun OnboardingSignInPageSigningInPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SigningIn, AuthProvider.APPLE, onSignInClick = {})
+        OnboardingSignInPage(SignInStepState.SigningIn, AuthProvider.APPLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
     }
 }
 
@@ -120,7 +155,7 @@ private fun OnboardingSignInPageSigningInPreview() {
 @Composable
 private fun OnboardingSignInPageRestoringPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.Restoring, AuthProvider.GOOGLE, onSignInClick = {})
+        OnboardingSignInPage(SignInStepState.Restoring, AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
     }
 }
 
@@ -128,7 +163,7 @@ private fun OnboardingSignInPageRestoringPreview() {
 @Composable
 private fun OnboardingSignInPageSignedInRestoredPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SignedIn(restored = true), AuthProvider.GOOGLE, onSignInClick = {})
+        OnboardingSignInPage(SignInStepState.SignedIn(restored = true), AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
     }
 }
 
@@ -136,7 +171,7 @@ private fun OnboardingSignInPageSignedInRestoredPreview() {
 @Composable
 private fun OnboardingSignInPageSignedInNoBackupPreview() {
     QuestLogTheme {
-        OnboardingSignInPage(SignInStepState.SignedIn(restored = false), AuthProvider.GOOGLE, onSignInClick = {})
+        OnboardingSignInPage(SignInStepState.SignedIn(restored = false), AuthProvider.GOOGLE, onSignInClick = {}, onContinueClick = {}, onRestoreRetryClick = {})
     }
 }
 
@@ -147,7 +182,23 @@ private fun OnboardingSignInPageSignInFailedPreview() {
         OnboardingSignInPage(
             SignInStepState.SignInFailed(UiText.DynamicString("No connection. Check your network and try again.")),
             AuthProvider.GOOGLE,
-            onSignInClick = {}
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {}
+        )
+    }
+}
+
+@QuestLogPreviews
+@Composable
+private fun OnboardingSignInPageRestoreFailedPreview() {
+    QuestLogTheme {
+        OnboardingSignInPage(
+            SignInStepState.RestoreFailed(UiText.DynamicString("The backup could not be read.")),
+            AuthProvider.GOOGLE,
+            onSignInClick = {},
+            onContinueClick = {},
+            onRestoreRetryClick = {}
         )
     }
 }
