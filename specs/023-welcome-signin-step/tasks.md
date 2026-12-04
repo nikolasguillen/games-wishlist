@@ -83,7 +83,7 @@ progress and the platform step shows the backed-up selection (quickstart scenari
 
 ### ViewModel
 
-- [ ] T015 [US1] In `ONB/OnboardingViewModel.kt` add constructor parameters `observeAccountUseCase: ObserveAccountUseCase`, `signInUseCase: SignInUseCase`, `getSignInProviderUseCase: GetSignInProviderUseCase`, `getBackupInfoUseCase: GetBackupInfoUseCase`, `restoreBackupUseCase: RestoreBackupUseCase` (after `completeOnboardingUseCase`), set `signInProvider` from `getSignInProviderUseCase()` in the initial state, and implement (see research R2, R4):
+- [X] T015 [US1] In `ONB/OnboardingViewModel.kt` add constructor parameters `observeAccountUseCase: ObserveAccountUseCase`, `signInUseCase: SignInUseCase`, `getSignInProviderUseCase: GetSignInProviderUseCase`, `getBackupInfoUseCase: GetBackupInfoUseCase`, `restoreBackupUseCase: RestoreBackupUseCase` (after `completeOnboardingUseCase`), set `signInProvider` from `getSignInProviderUseCase()` in the initial state, and implement (see research R2, R4):
   - read `observeAccountUseCase().first()` once in `init`; build the page list only when both that value and the screen's `NotificationFactsResolved` have arrived, with `offerSignIn = firstLaunch && account == null` (built once, never rebuilt);
   - `SignInClicked` → refuse unless the step is `Idle` or `SignInFailed`; `SigningIn` → `signInUseCase()`; on `Failure(SignInCancelled)` → `SignInFailed(<cancel text, string added in T028>)`, on any other failure → `SignInFailed(error.toUiText())`; on success → `Restoring` → `getBackupInfoUseCase()`: `Success(null)` → `SignedIn(restored = false)` without calling restore; `Success(info)` → `restoreBackupUseCase()` directly (no `HasLocalUserDataUseCase`, no confirmation) → `SignedIn(restored = true)` and set `pinnedPlatformIds` to the restored selection; any `Failure` → `RestoreFailed(error.toUiText())`;
   - one operation at a time: refuse while `SigningIn` or `Restoring`, reset in a `finally`, rethrow `CancellationException`;
@@ -99,9 +99,9 @@ progress and the platform step shows the backed-up selection (quickstart scenari
 
 ### Tests (US1)
 
-- [ ] T020 [P] [US1] Create `ONB_TEST/OnboardingPageUiMapperTest.kt` covering `buildOnboardingPages`: `offerSignIn = true` gives Welcome, SignIn, Discover, Lists, Radar, Platforms (+ Reminders when `requiresRuntimePermission && !canDeliver`); `offerSignIn = false` gives today's list.
-- [ ] T021 [US1] Extend `ONB_TEST/OnboardingViewModelTest.kt`: add the new use-case mocks and constructor arguments; add cases for `firstLaunch = true` with no account (SignIn is page 2), already signed in (no SignIn page, nothing restored), sign-in success with a backup (`RestoreBackupUseCase` called exactly once, no confirmation, `SignedIn(restored = true)`, restored platforms reach the picker's pinned order), and `Restoring` blocking a second `SignInClicked`. Depends on T015.
-- [ ] T022 [US1] Run `./gradlew :feature:onboarding:testAndroidHostTest :shared:testAndroidHostTest --console=plain -q` and `./gradlew :androidApp:assembleDebug`.
+- [X] T020 [P] [US1] Create `ONB_TEST/OnboardingPageUiMapperTest.kt` covering `buildOnboardingPages`: `offerSignIn = true` gives Welcome, SignIn, Discover, Lists, Radar, Platforms (+ Reminders when `requiresRuntimePermission && !canDeliver`); `offerSignIn = false` gives today's list.
+- [X] T021 [US1] Extend `ONB_TEST/OnboardingViewModelTest.kt`: add the new use-case mocks and constructor arguments; add cases for `firstLaunch = true` with no account (SignIn is page 2), already signed in (no SignIn page, nothing restored), sign-in success with a backup (`RestoreBackupUseCase` called exactly once, no confirmation, `SignedIn(restored = true)`, restored platforms reach the picker's pinned order), and `Restoring` blocking a second `SignInClicked`. Depends on T015.
+- [X] T022 [US1] Run `./gradlew :feature:onboarding:testAndroidHostTest :shared:testAndroidHostTest --console=plain -q` and `./gradlew :androidApp:assembleDebug`.
 
 **Checkpoint**: page 2 signs in and restores on Android. A failed sign-in still shows only its message and the provider button; the exit comes with US3.
 

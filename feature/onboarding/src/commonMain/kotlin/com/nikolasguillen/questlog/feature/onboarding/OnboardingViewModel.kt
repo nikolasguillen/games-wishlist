@@ -5,12 +5,21 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nikolasguillen.questlog.core.domain.usecase.account.GetSignInProviderUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.account.ObserveAccountUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.account.SignInUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.RestoreBackupUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetKnownPlatformsUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetSelectedPlatformIdsUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.SyncPlatformCatalogUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.ToggleOwnedPlatformUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.settings.CompleteOnboardingUseCase
+import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.RepositoryError
 import com.nikolasguillen.questlog.core.ui.mapper.toPlatformPickerContentState
+import com.nikolasguillen.questlog.core.ui.mapper.toUiText
+import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.core.ui.util.UiConstants
 import com.nikolasguillen.questlog.feature.onboarding.mapper.buildOnboardingPages
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingContentState
@@ -18,6 +27,10 @@ import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiEffect
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiEvent
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiState
 import com.nikolasguillen.questlog.feature.onboarding.model.ReminderStepState
+import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
+import com.nikolasguillen.questlog.feature.onboarding.resources.Res
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_sign_in_cancelled
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -26,20 +39,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
 class OnboardingViewModel(
     private val firstLaunch: Boolean,
     getKnownPlatformsUseCase: GetKnownPlatformsUseCase,
     private val getSelectedPlatformIdsUseCase: GetSelectedPlatformIdsUseCase,
     private val toggleOwnedPlatformUseCase: ToggleOwnedPlatformUseCase,
     private val syncPlatformCatalogUseCase: SyncPlatformCatalogUseCase,
-    private val completeOnboardingUseCase: CompleteOnboardingUseCase
+    private val completeOnboardingUseCase: CompleteOnboardingUseCase,
+    private val observeAccountUseCase: ObserveAccountUseCase,
+    private val signInUseCase: SignInUseCase,
+    getSignInProviderUseCase: GetSignInProviderUseCase,
+    private val getBackupInfoUseCase: GetBackupInfoUseCase,
+    private val restoreBackupUseCase: RestoreBackupUseCase
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState())
+    private val _uiState = MutableStateFlow(OnboardingUiState(signInProvider = getSignInProviderUseCase()))
     internal val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private val _uiEffect = Channel<OnboardingUiEffect>(Channel.BUFFERED)
@@ -57,11 +77,20 @@ class OnboardingViewModel(
     /** True while the catalogue is being fetched, so an empty cache reads as loading rather than empty. */
     private val isSyncing = MutableStateFlow(false)
 
+    // The two inputs of the page list: what the screen reports about notifications, and whether the user was already
+    // signed in when the flow opened. The list is built once both have arrived.
+    private val notificationFacts = MutableStateFlow<OnboardingUiEvent.NotificationFactsResolved?>(null)
+    private val signedInAtStart = MutableStateFlow<Boolean?>(null)
+
     // Completing is guarded rather than idempotent-by-effect: a second tap would otherwise send a second
     // Finished, and the host would pop two screens.
     private var isCompleting = false
 
     init {
+        buildPagesOnce()
+        viewModelScope.launch {
+            signedInAtStart.value = observeAccountUseCase().first() != null
+        }
         viewModelScope.launch {
             pinnedPlatformIds.value = getSelectedPlatformIdsUseCase().first()
         }
@@ -107,32 +136,96 @@ class OnboardingViewModel(
             )
 
             is OnboardingUiEvent.PermissionStateChanged -> onPermissionStateChanged(event.canDeliver)
-            // The sign-in itself arrives with T015; until then nothing sends this event.
-            OnboardingUiEvent.SignInClicked -> Unit
+            OnboardingUiEvent.SignInClicked -> signIn()
             OnboardingUiEvent.FinishClicked, OnboardingUiEvent.SkipClicked -> complete()
         }
     }
 
-    // Built once: the facts can change while the flow is open (the user grants the permission from system
-    // settings), but a page count that shifts under the user's thumb is worse than a stale page.
     private fun resolveFacts(event: OnboardingUiEvent.NotificationFactsResolved) {
-        _uiState.update { state ->
-            if (state.contentState is OnboardingContentState.Ready) {
-                state
-            } else {
+        // Only the first report counts: see buildPagesOnce.
+        if (notificationFacts.value == null) notificationFacts.value = event
+    }
+
+    // Built once: the facts can change while the flow is open (the user grants the permission from system
+    // settings), but a page count that shifts under the user's thumb is worse than a stale page. The same goes for
+    // the account: signing in on page 2 must not remove page 2.
+    private fun buildPagesOnce() {
+        viewModelScope.launch {
+            val facts = notificationFacts.filterNotNull().first()
+            val signedIn = signedInAtStart.filterNotNull().first()
+            _uiState.update { state ->
                 state.copy(
                     contentState = OnboardingContentState.Ready(
                         buildOnboardingPages(
                             firstLaunch = firstLaunch,
-                            // The account read and the sign-in flow arrive with T015.
-                            offerSignIn = false,
-                            requiresRuntimePermission = event.requiresRuntimePermission,
-                            canDeliver = event.canDeliver
+                            offerSignIn = firstLaunch && !signedIn,
+                            requiresRuntimePermission = facts.requiresRuntimePermission,
+                            canDeliver = facts.canDeliver
                         )
                     )
                 )
             }
         }
+    }
+
+    // One operation at a time: a tap while the step is busy, signed in, or waiting on a restore retry is ignored.
+    // Sign-in and restore never record the flow as completed (FR-013): only FinishClicked and a replay's Skip do.
+    private fun signIn() {
+        val step = _uiState.value.signInStep
+        if (step != SignInStepState.Idle && step !is SignInStepState.SignInFailed) return
+        setSignInStep(SignInStepState.SigningIn)
+        viewModelScope.launch {
+            try {
+                when (val result = signInUseCase()) {
+                    is AppResult.Failure -> setSignInStep(
+                        SignInStepState.SignInFailed(
+                            if (result.error == RepositoryError.SignInCancelled) {
+                                UiText.StringResource(Res.string.onboarding_sign_in_cancelled)
+                            } else {
+                                result.error.toUiText()
+                            }
+                        )
+                    )
+
+                    is AppResult.Success -> restoreFromBackup()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setSignInStep(SignInStepState.SignInFailed(RepositoryError.Unknown(e).toUiText()))
+            }
+        }
+    }
+
+    // Reads the backup and restores it with no confirmation: a first launch has nothing local to protect. An account
+    // with no backup ends in SignedIn(restored = false) without calling restore, so the page says nothing about it.
+    private suspend fun restoreFromBackup() {
+        setSignInStep(SignInStepState.Restoring)
+        try {
+            when (val info = getBackupInfoUseCase()) {
+                is AppResult.Failure -> setSignInStep(SignInStepState.RestoreFailed(info.error.toUiText()))
+                is AppResult.Success -> if (info.data == null) {
+                    setSignInStep(SignInStepState.SignedIn(restored = false))
+                } else {
+                    when (val restored = restoreBackupUseCase()) {
+                        is AppResult.Failure -> setSignInStep(SignInStepState.RestoreFailed(restored.error.toUiText()))
+                        is AppResult.Success -> {
+                            // The picks that came back float to the top of the platforms step.
+                            pinnedPlatformIds.value = getSelectedPlatformIdsUseCase().first()
+                            setSignInStep(SignInStepState.SignedIn(restored = true))
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            setSignInStep(SignInStepState.RestoreFailed(RepositoryError.Unknown(e).toUiText()))
+        }
+    }
+
+    private fun setSignInStep(step: SignInStepState) {
+        _uiState.update { it.copy(signInStep = step) }
     }
 
     private fun setReminderStep(step: ReminderStepState) {

@@ -28,6 +28,8 @@
     <string name="onboarding_reminders_allow">Allow notifications</string>
     <string name="onboarding_reminders_not_now">Not now</string>
 
+    <string name="onboarding_sign_in_cancelled">Signing in is optional. You can try again, or continue without an account and sign in later from Settings.</string>
+
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_next">Next</string>

@@ -2,19 +2,32 @@ package com.nikolasguillen.questlog.feature.onboarding
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshots.Snapshot
+import com.nikolasguillen.questlog.core.domain.usecase.account.GetSignInProviderUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.account.ObserveAccountUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.account.SignInUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.RestoreBackupUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetKnownPlatformsUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetSelectedPlatformIdsUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.SyncPlatformCatalogUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.ToggleOwnedPlatformUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.settings.CompleteOnboardingUseCase
+import com.nikolasguillen.questlog.core.model.Account
 import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AuthProvider
+import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.Platform
+import com.nikolasguillen.questlog.core.model.RepositoryError
+import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.core.ui.model.PlatformPickerContentState
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingContentState
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingPage
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiEffect
 import com.nikolasguillen.questlog.feature.onboarding.model.OnboardingUiEvent
 import com.nikolasguillen.questlog.feature.onboarding.model.ReminderStepState
+import com.nikolasguillen.questlog.feature.onboarding.model.SignInStepState
+import com.nikolasguillen.questlog.feature.onboarding.resources.Res
+import com.nikolasguillen.questlog.feature.onboarding.resources.onboarding_sign_in_cancelled
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -54,6 +67,16 @@ class OnboardingViewModelTest {
     private val getSelectedPlatformIdsUseCase = mockk<GetSelectedPlatformIdsUseCase>()
     private val toggleOwnedPlatformUseCase = mockk<ToggleOwnedPlatformUseCase>()
     private val syncPlatformCatalogUseCase = mockk<SyncPlatformCatalogUseCase>()
+    private val observeAccountUseCase = mockk<ObserveAccountUseCase>()
+    private val signInUseCase = mockk<SignInUseCase>()
+    private val getSignInProviderUseCase = mockk<GetSignInProviderUseCase>()
+    private val getBackupInfoUseCase = mockk<GetBackupInfoUseCase>()
+    private val restoreBackupUseCase = mockk<RestoreBackupUseCase>()
+
+    private val account = Account(id = "uid-1", email = "ada@example.com", providers = setOf(AuthProvider.GOOGLE))
+    private val backupInfo = BackupInfo(
+        createdAt = kotlin.time.Instant.fromEpochMilliseconds(1_750_000_000_000L), listCount = 2, gameCount = 5
+    )
 
     // Stands in for the `owned_platforms` table, as in OwnedPlatformsViewModelTest.
     private val storedSelection = MutableStateFlow<Set<Int>>(emptySet())
@@ -71,6 +94,9 @@ class OnboardingViewModelTest {
         OnboardingPage.Platforms
     )
 
+    // What a first launch with no account shows: the same tour with the sign-in page second.
+    private val pagesWithSignIn = listOf(OnboardingPage.Welcome, OnboardingPage.SignIn) + pagesWithoutReminders.drop(1)
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -83,6 +109,11 @@ class OnboardingViewModelTest {
             storedSelection.value = if (platformId in current) current - platformId else current + platformId
         }
         coEvery { syncPlatformCatalogUseCase() } returns AppResult.success(Unit)
+        every { observeAccountUseCase() } returns flowOf(null)
+        every { getSignInProviderUseCase() } returns AuthProvider.GOOGLE
+        coEvery { signInUseCase(any()) } returns AppResult.success(account)
+        coEvery { getBackupInfoUseCase() } returns AppResult.success(null)
+        coEvery { restoreBackupUseCase() } returns AppResult.success(backupInfo)
     }
 
     @After
@@ -90,13 +121,18 @@ class OnboardingViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = OnboardingViewModel(
-            firstLaunch = true,
+    private fun createViewModel(firstLaunch: Boolean = true) = OnboardingViewModel(
+        firstLaunch = firstLaunch,
         getKnownPlatformsUseCase = getKnownPlatformsUseCase,
         getSelectedPlatformIdsUseCase = getSelectedPlatformIdsUseCase,
         toggleOwnedPlatformUseCase = toggleOwnedPlatformUseCase,
         syncPlatformCatalogUseCase = syncPlatformCatalogUseCase,
-        completeOnboardingUseCase = completeOnboardingUseCase
+        completeOnboardingUseCase = completeOnboardingUseCase,
+        observeAccountUseCase = observeAccountUseCase,
+        signInUseCase = signInUseCase,
+        getSignInProviderUseCase = getSignInProviderUseCase,
+        getBackupInfoUseCase = getBackupInfoUseCase,
+        restoreBackupUseCase = restoreBackupUseCase
     )
 
     private fun OnboardingViewModel.platformNames(): List<String> =
@@ -123,7 +159,7 @@ class OnboardingViewModelTest {
         viewModel.resolveFacts(requiresRuntimePermission = false)
         advanceUntilIdle()
 
-        assertEquals(OnboardingContentState.Ready(pagesWithoutReminders), viewModel.uiState.value.contentState)
+        assertEquals(OnboardingContentState.Ready(pagesWithSignIn), viewModel.uiState.value.contentState)
     }
 
     @Test
@@ -329,7 +365,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                OnboardingContentState.Ready(pagesWithoutReminders + OnboardingPage.Reminders),
+                OnboardingContentState.Ready(pagesWithSignIn + OnboardingPage.Reminders),
                 viewModel.uiState.value.contentState
             )
         }
@@ -343,7 +379,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                OnboardingContentState.Ready(pagesWithoutReminders),
+                OnboardingContentState.Ready(pagesWithSignIn),
                 viewModel.uiState.value.contentState
             )
         }
@@ -357,7 +393,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                OnboardingContentState.Ready(pagesWithoutReminders),
+                OnboardingContentState.Ready(pagesWithSignIn),
                 viewModel.uiState.value.contentState
             )
         }
@@ -453,5 +489,140 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { completeOnboardingUseCase() }
         assertEquals(listOf(OnboardingUiEffect.Finished), effects)
         effectJob.cancel()
+    }
+
+    // ---- sign-in step ----
+
+    private fun OnboardingViewModel.signInStep() = uiState.value.signInStep
+
+    @Test
+    fun `a first launch with no account puts the sign-in page second`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(firstLaunch = true)
+
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        advanceUntilIdle()
+
+        assertEquals(OnboardingContentState.Ready(pagesWithSignIn), viewModel.uiState.value.contentState)
+    }
+
+    @Test
+    fun `the page list waits for the account read as well as the device facts`() = runTest(testDispatcher) {
+        val account = MutableSharedFlow<Account?>()
+        every { observeAccountUseCase() } returns account
+        val viewModel = createViewModel()
+
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        advanceUntilIdle()
+        assertEquals(OnboardingContentState.Loading, viewModel.uiState.value.contentState)
+
+        account.emit(null)
+        advanceUntilIdle()
+        assertEquals(OnboardingContentState.Ready(pagesWithSignIn), viewModel.uiState.value.contentState)
+    }
+
+    @Test
+    fun `an already signed-in user gets no sign-in page and nothing is restored`() = runTest(testDispatcher) {
+        every { observeAccountUseCase() } returns flowOf(account)
+        val viewModel = createViewModel()
+
+        viewModel.resolveFacts(requiresRuntimePermission = false)
+        advanceUntilIdle()
+
+        assertEquals(OnboardingContentState.Ready(pagesWithoutReminders), viewModel.uiState.value.contentState)
+        coVerify(exactly = 0) { getBackupInfoUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+    }
+
+    @Test
+    fun `the sign-in provider comes from the use case`() = runTest(testDispatcher) {
+        every { getSignInProviderUseCase() } returns AuthProvider.APPLE
+
+        assertEquals(AuthProvider.APPLE, createViewModel().uiState.value.signInProvider)
+    }
+
+    @Test
+    fun `signing in with a backup restores it once, with no confirmation, and pins the restored platforms`() =
+        runTest(testDispatcher) {
+            coEvery { getBackupInfoUseCase() } returns AppResult.success(backupInfo)
+            coEvery { restoreBackupUseCase() } coAnswers {
+                storedSelection.value = setOf(ps5.id)
+                AppResult.success(backupInfo)
+            }
+            val viewModel = createViewModel()
+            viewModel.resolveFacts(requiresRuntimePermission = false)
+            advanceUntilIdle()
+
+            viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+            advanceUntilIdle()
+
+            assertEquals(SignInStepState.SignedIn(restored = true), viewModel.signInStep())
+            coVerify(exactly = 1) { restoreBackupUseCase() }
+            // The restored pick floats to the top of the platforms step.
+            assertEquals(ps5.name, viewModel.platformNames().first())
+        }
+
+    @Test
+    fun `a second tap while restoring is ignored`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { getBackupInfoUseCase() } returns AppResult.success(backupInfo)
+        coEvery { restoreBackupUseCase() } coAnswers {
+            gate.await()
+            AppResult.success(backupInfo)
+        }
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        runCurrent()
+        assertEquals(SignInStepState.Restoring, viewModel.signInStep())
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { signInUseCase(any()) }
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+        assertEquals(SignInStepState.SignedIn(restored = true), viewModel.signInStep())
+    }
+
+    @Test
+    fun `a cancelled sign-in ends in SignInFailed with the optional-sign-in text`() = runTest(testDispatcher) {
+        coEvery { signInUseCase(any()) } returns AppResult.failure(RepositoryError.SignInCancelled)
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(
+            SignInStepState.SignInFailed(UiText.StringResource(Res.string.onboarding_sign_in_cancelled)),
+            viewModel.signInStep()
+        )
+    }
+
+    @Test
+    fun `a failed sign-in can be retried and goes through SigningIn again`() = runTest(testDispatcher) {
+        coEvery { signInUseCase(any()) } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = createViewModel()
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+        assertTrue(viewModel.signInStep() is SignInStepState.SignInFailed)
+
+        coEvery { signInUseCase(any()) } returns AppResult.success(account)
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        runCurrent()
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.SignedIn(restored = false), viewModel.signInStep())
+        coVerify(exactly = 2) { signInUseCase(any()) }
+    }
+
+    @Test
+    fun `signing in or restoring never records the flow as completed`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.success(backupInfo)
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(OnboardingUiEvent.SignInClicked)
+        advanceUntilIdle()
+
+        assertEquals(SignInStepState.SignedIn(restored = true), viewModel.signInStep())
+        coVerify(exactly = 0) { completeOnboardingUseCase() }
     }
 }
