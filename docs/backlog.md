@@ -59,7 +59,7 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 - **Why:** keep data synced to the cloud without requiring manual backup from Settings, reducing data loss risk and improving reliability
 - **Scope:**
   - Automatically trigger `BackUpUseCase` when Game, GameList or their relationships change in Room (insert/update/delete)
-  - Debounce rapid-fire changes (e.g. bulk imports) into a single backup with a configurable window (needs decision: 5s? 30s?)
+  - Debounce rapid-fire changes (e.g. bulk imports) into a single backup with a 5-second window
   - Only active when signed in; silently skip if offline (retry on next change)
   - Manual backup from Settings still works anytime
   - Log backups to Settings: show last sync time and sync status indicator (optional UI)
@@ -80,39 +80,28 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - Graceful fallback: if remote fetch fails or user is offline, features default to disabled (safe default)
   - Settings screen shows "Free" / "Pro" badge; premium features show a lock icon if not unlocked
   - Code gates: `if (proFeaturesRepository.isEnabled("continuousBackup")) { enableAutoBackup() }`
-  - Sync strategy not decided: at sign-in only, or periodic polling (1-3h), or both
 - **Where:** new module or `:core:cloud` (extend existing), `:core:domain/repository/` (interface), `feature/settings` (UI), `:shared` (DI)
 - **Notes:**
-  - **Source of truth is not decided:** Firebase custom claim, Firestore user doc, custom REST endpoint, or in-app purchase receipt? Pick one before starting.
+  - **Source of truth:** mock local in gradle for now, becomes in-app purchase (IAP) later
+  - **Sync strategy:** at sign-in + manual refresh + automatic refresh when user unlocks pro via IAP
   - Consider: local cache TTL (how long before re-fetching), encryption at rest, rate limiting
   - Both iOS and Android must respect the same tier (shared feature list)
-  - Relationship with in-app purchase (if any) is undefined — coordinate with the owner first
-  - Open questions: should a user gain pro mid-session (refresh needed?), or only on next app launch?
 
-### Restore the backup automatically on sign-in, and offer a merge when the device already has data
+### Restore the backup automatically on sign-in
 - **Added:** 2026-12-04
-- **Why:** signing in should bring the account's data back without the user having to find "Restore" in Settings. The longer-term goal is a seamless experience across many devices, mainly mobile and desktop, so this is a step towards sync
+- **Why:** signing in should bring the account's data back without the user having to find "Restore" in Settings
 - **Scope:**
   - Signing in from Settings → Account & backup restores the backup automatically when the device has no user data
-  - When the device already has data, signing in asks the user to choose between three options:
-    - restore the cloud backup, losing the device data
-    - push the device data, replacing the cloud backup
-    - merge the device data and the cloud data
-  - The order of the options is still to be decided
+  - When the device already has data, signing in offers two options:
+    - align to cloud (restore cloud backup, discard local data)
+    - overwrite cloud (push local data to cloud, discard cloud data)
   - The first-launch sign-in page (spec 023) is left out: a new install has no saved data, so it keeps restoring without asking
+  - Default option to show first: align to cloud (safer, doesn't lose cloud data)
 - **Where:** `feature/settings/.../AccountBackupViewModel.kt` (`signIn()` only reports "signed in"; `restore()` asks for confirmation when `hasLocalUserDataUseCase()` is true); `core/domain/.../usecase/backup/RestoreBackupUseCase.kt`; `core/data/.../repository/BackupRepositoryImpl.kt`; `core/database/.../dao/UserDataDao.kt` (`replaceUserData`, one transaction)
 - **Notes:**
-  - This reverses a recorded decision: `specs/016-cloud-backup-restore/spec.md` FR-018 says a restore "MUST NOT merge the two". It needs its own spec
-  - The merge method is still to be designed. A proposal, not decided:
-    - Games: union by IGDB game ID
-    - Lists: match by ID. Unverified whether list IDs are stable across devices or local auto-increments; if they are local, matching by name would break the "never by name" rule
-    - List membership and owned platforms: union
-    - Conflicts on the same game's status, priority or notes: needs a rule. "Newest wins" needs per-row modification timestamps, which the entities do not appear to have (unverified)
-    - Deletions: a plain union brings back games deleted on one side. Avoiding that needs deletion markers ("tombstones")
-  - Since the goal is sync across devices, the merge rules should be designed as sync rules from the start, not as a one-off merge
-  - After a merge, the merged result should probably be backed up straight away, or the cloud and the device disagree
+  - No merge: each option is a one-way copy, local ↔ cloud, to avoid complexity
   - `UserDataDao.hasUserData` counts a device with only the seeded default list as empty (see `docs/tech-debt.md`), so that device would restore automatically without being asked
-  - Related: "Continuous automatic backup to Firebase on data changes" in this file; the two should be designed together
+  - Related: "Continuous automatic backup to Firebase on data changes" in this file
 
 ## Tech debt
 
@@ -124,7 +113,7 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 - **Platform:** large windows: desktop and tablets
 - **Now → Better:** the expanded search layout is broken on large screens, and the desktop app mirrors the mobile layout; desired: layouts from the mockups, chosen by the space a screen is given, not by device type
 - **Why:** one set of layouts serves desktop and tablets
-- **Notes:** the broken expanded search is the first screen to fix. `specs/020-desktop-app/spec.md:18` says the goal was parity, not a redesign, so this needs its own spec. The mockups live in the owner's Claude chat, not the repo; where to keep them is to be decided. `specs/017-search-landscape-layout` and `specs/018-two-pane-search-detail` already cover Search on wide windows
+- **Notes:** the broken expanded search is the first screen to fix. `specs/020-desktop-app/spec.md:18` says the goal was parity, not a redesign, so this needs its own spec. Mockups are stored in `docs/designs/`. `specs/017-search-landscape-layout` and `specs/018-two-pane-search-detail` already cover Search on wide windows
 
 ### Haptic feedback on the like button in game detail
 - **Added:** 2026-11-03
@@ -149,10 +138,10 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 ### Anchor the profile button at the bottom of the navigation rail on desktop and tablets
 - **Added:** 2026-11-04
 - **Where:** `shared/.../QuestLogNavigationSuite.kt` (the rail); `core/ui/.../component/MainScreenHeader.kt` (draws `ProfileIconButton` in the header's trailing slot); `shared/.../QuestLogNavDisplay.kt` (passes `onProfileClick` to Search, Radar and Lists)
-- **Platform:** Desktop and tablets
-- **Now → Better:** the profile button, which opens Settings, sits in the header of every top-level screen; desired: where the rail is shown on a large window it is anchored at the bottom of the rail and no longer appears in the header at all
+- **Platform:** Desktop, tablets, and phone in landscape
+- **Now → Better:** the profile button, which opens Settings, sits in the header of every top-level screen; desired: where the rail is shown it is anchored at the bottom of the rail and no longer appears in the header at all
 - **Why:** a fixed position is visually easier to reach
-- **Notes:** `MainScreenHeaderDefaults.Height` and the header's profile slot exist so top-level screens line up, so removing the button from the header on a wide window changes that slot too. Undecided: a phone in landscape also gets the rail, but its header is already crowded, so whether it follows is to be decided. Unverified: the rail comes from `NavigationSuiteScaffold`, whose items may not offer a bottom-anchored slot, so this could need a custom rail layout. Related to "Responsive layouts from the Claude Design mockups (desktop and tablets)"
+- **Notes:** `MainScreenHeaderDefaults.Height` and the header's profile slot exist so top-level screens line up, so removing the button from the header on a wide window changes that slot too. Unverified: the rail comes from `NavigationSuiteScaffold`, whose items may not offer a bottom-anchored slot, so this could need a custom rail layout. Related to "Responsive layouts from the Claude Design mockups (desktop and tablets)"
 
 ### Show more cards per Discover row on wide windows (10 to 12 instead of 6)
 - **Added:** 2026-11-04
