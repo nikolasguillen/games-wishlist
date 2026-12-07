@@ -8,6 +8,14 @@
 
 **Input**: User description: "Implement the backlog item 'Continuous automatic backup to Firebase on data changes'. Today the cloud backup (spec 016) is manual: the user has to open Settings and tap 'Back up now', so anyone who forgets loses recent changes when a phone is lost or replaced. The app should keep the cloud backup up to date by itself: when the user's lists, saved games or owned platforms change, the app saves a fresh backup shortly afterwards, grouping rapid-fire changes (a bulk import) into one backup. It only runs when the user is signed in, quietly skips when offline and tries again later, and the manual 'Back up now' keeps working. Settings shows when the last backup happened and whether the automatic backup is working."
 
+## Clarifications
+
+### Session 2026-12-07
+
+- Q: When the user turns automatic backup on and the device already holds changes that were never backed up, should the app back those up right away? → A: Yes. Turning the switch on starts one backup after the usual 5-second wait, if the device differs from the last backup and the account is not paused.
+- Q: When the user turns the switch on for the first time, should a confirmation dialog block the switch until they accept, or should the switch turn on at once with a short note? → A: A confirmation dialog the first time. The switch turns on only if the user accepts; if they cancel it stays off. The dialog is not shown again on this device.
+- Q: If the user signs out and later signs back in to the same account on the same device, should the automatic backup stay active or pause again? → A: It stays active. The pairing is remembered per account on this device and survives sign-out; only a different account triggers the pause rules again.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - My changes reach the cloud without my doing anything (Priority: P1)
@@ -118,6 +126,13 @@ connection.
    sign-in options are shown, as today).
 5. **Given** an automatic backup in progress, **When** the user looks at the status, **Then** it shows that it is
    saving, and once it finishes it shows up to date with the new time.
+6. **Given** a signed-in user whose device holds changes that were never backed up (made while the switch was off,
+   or before the first backup) and whose account is not paused, **When** they turn the switch on, **Then** one
+   backup of the current data is saved 5 seconds later without any further change from them. If the device already
+   matches the last backup, no backup is made.
+7. **Given** a signed-in user who has never turned the switch on, **When** they turn it on, **Then** a
+   confirmation dialog explains that their data will be saved to their account automatically; accepting turns the
+   switch on, cancelling leaves it off. **When** they turn it off and on again later, **Then** no dialog is shown.
 
 ---
 
@@ -151,6 +166,8 @@ and confirm the automatic backup now runs and includes the restored games plus t
    empty one.
 5. **Given** a user who signs out and signs in with a different account, **When** the new account already has a
    backup, **Then** the pause rules above apply again for that account.
+6. **Given** a user whose device and account were already brought together, **When** they sign out and later sign
+   back in to the same account on the same device, **Then** the automatic backup is not paused again.
 
 ---
 
@@ -187,6 +204,10 @@ and confirm the automatic backup now runs and includes the restored games plus t
 - **FR-001**: While a user is signed in and automatic backup is on, the app MUST save a new backup after a change
   to anything a backup contains: lists (including the default-wishlist choice, order and cover photo), saved games
   (including status, priority, notes and which lists they belong to), and owned platforms.
+- **FR-001a**: Turning automatic backup on MUST count as a trigger: when the device holds data that differs from
+  the last backup, one backup MUST follow after the usual 5-second wait, unless the account is paused (FR-008) or
+  the device holds nothing a backup covers (FR-009). Changes made while the switch was off MUST be tracked as
+  pending so this backup includes them.
 - **FR-002**: A change to anything outside a backup's scope (search history, app settings, cached game data,
   Discover, release reminders) MUST NOT start a backup.
 - **FR-003**: The app MUST group changes made close together into a single backup: it MUST wait until no change
@@ -252,21 +273,25 @@ and confirm the automatic backup now runs and includes the restored games plus t
 **Privacy**
 
 - **FR-023**: An automatic backup MUST store exactly what a manual backup stores, for the same account, and
-  nothing more. Turning the switch on MUST tell the user, once, that their data will be saved to their account
-  without asking each time.
+  nothing more. The first time the user turns the switch on, the app MUST show a confirmation dialog saying that
+  their data will be saved to their account without asking each time. The switch MUST turn on only if they accept;
+  if they cancel, it stays off and nothing is backed up. Once accepted, the dialog MUST NOT be shown again on that
+  device, and later changes of the switch need no confirmation.
 
 ### Key Entities
 
 - **Automatic backup setting**: the user's choice, per device, of whether the app backs up by itself. Off until
-  the user turns it on. Only meaningful while signed in.
+  the user turns it on. Only meaningful while signed in. Also remembers, per device, whether the user has already
+  accepted the first-time confirmation.
 - **Pending change**: the fact that the user's data differs from the last backup. Cleared by a successful backup.
-  Survives the app being closed.
+  Survives the app being closed, and is recorded whether the switch is on or off.
 - **Backup status**: what Settings shows about the automatic backup: up to date, saving, waiting for a
   connection, paused (and why), or a problem (and its cause). Together with the time of the last successful
   backup.
 - **Device and account pairing**: whether this device and the signed-in account's backup have been brought
   together by the user (a restore or a confirmed manual backup). Until they have, and the account already has a
-  backup, the automatic backup is paused.
+  backup, the automatic backup is paused. It is remembered per account on the device and survives sign-out; signing
+  in to a different account starts unpaired for that account.
 - **Backup** and **Local data**: as in spec 016. The single snapshot per account, and what the device holds in the
   same scope.
 
