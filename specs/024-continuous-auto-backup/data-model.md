@@ -1,7 +1,9 @@
 # Data Model: Continuous Automatic Backup
 
 No Room entity changes and no schema regeneration. The database stays at `version = 1`. Everything new is either a
-plain Kotlin type, a DataStore key, or a read-only DAO method.
+plain Kotlin type, a DataStore key, or a read-only DAO method, **except** two new Room entities for the device-side
+backup record and pairing (below). Under `core/database/CLAUDE.md` that is an entity change: the database stays at
+`version = 1` with its destructive fallback, and the regenerated exported schema is committed with it.
 
 ## Domain types (`:core:model`, no Android or Compose)
 
@@ -15,7 +17,7 @@ What Settings shows, as emitted by `AutoBackupController.state`.
 | `enabled` | `Boolean` | The user's switch (FR-016). |
 | `consentAccepted` | `Boolean` | Whether the one-time confirmation was ever accepted on this device (FR-023). |
 | `status` | `AutoBackupStatus` | See below. |
-| `lastBackup` | `BackupInfo?` | The last backup this device made or restored for the signed-in account (from `BackupSyncRecord`). `null` for another account or none. |
+| `lastBackup` | `BackupInfo?` | The last backup this device made or restored for the signed-in account (from `BackupSyncRecordEntity`). `null` for another account or none. |
 
 ### `AutoBackupStatus` (new, `sealed interface`, implementations in the same file)
 
@@ -48,7 +50,7 @@ Failures travel as `AppResult.Failure(RepositoryError)`, as everywhere else. No 
 
 `(createdAt: Instant, listCount: Int, gameCount: Int)`. It is now also produced from the device-side record.
 
-## Device-side state (DataStore `settings`, `:core:data`)
+## Device preferences (DataStore `settings`, `:core:data`)
 
 ### `AutoBackupPreference`, through `AutoBackupPreferenceStore` (domain interface) / `AutoBackupPreferenceStoreImpl`
 
@@ -59,36 +61,55 @@ Failures travel as `AppResult.Failure(RepositoryError)`, as everywhere else. No 
 
 Both are device-wide. Signing out or changing accounts does not reset them.
 
-### `BackupSyncRecord`, through `BackupSyncStateStore` (`internal` to `:core:data`)
+## Device-side state (Room, `:core:database`)
 
-The last backup this device made, or the last one it restored. There is one record, overwritten each time.
+Two new entities, registered in `QuestLogDatabase`. The version stays at 1, and `schemas/…/1.json` is regenerated in
+the same commit. Neither is user data, so neither is in `UserDataRows` or the backup snapshot.
 
-| Key | Type |
-|---|---|
-| `backup_sync_account_id` | `String` |
-| `backup_sync_fingerprint` | `Long` |
-| `backup_sync_created_at_epoch_ms` | `Long` |
-| `backup_sync_list_count` | `Int` |
-| `backup_sync_game_count` | `Int` |
+### `BackupSyncRecordEntity` (`backup_sync_record`)
 
-- **Written**, inside `operationLock`, after:
-  - a successful `backUp()`, manual or automatic. The fingerprint comes from the rows that were uploaded, and the time
-    is the manifest's `createdAt`.
-  - a successful `restore()`. The fingerprint is read back from the database after `replaceUserData`, and the time and
-    counts come from the manifest that was restored.
-- **Cleared** by `deleteBackup()` when its account matches.
+The last backup this device made, or the last one it restored. There is one row, with fixed primary key `0`,
+overwritten each time.
 
-### `PairedAccounts`, in the same store
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `Int` | primary key, always `0` |
+| `accountId` | `String` | the uid the record belongs to |
+| `fingerprint` | `Long` | of the data uploaded or restored (R2) |
+| `createdAtEpochMillis` | `Long` | the manifest's time |
+| `listCount` | `Int` | from the manifest |
+| `gameCount` | `Int` | from the manifest |
 
-| Key | Type |
-|---|---|
-| `backup_paired_account_ids` | `Set<String>` |
+### `PairedAccountEntity` (`backup_paired_accounts`)
+
+| Column | Type | Notes |
+|---|---|---|
+| `accountId` | `String` | primary key |
 
 The transitions are in research R4:
 - restore of A → `{A}`
 - backup to A → `+A`
 - deleting A → `-A`
 - sign-out → unchanged
+
+### `BackupSyncDao` (new, `@Dao interface`)
+
+| Member | Notes |
+|---|---|
+| `observeRecord(): Flow<BackupSyncRecordEntity?>` | |
+| `getRecord(): BackupSyncRecordEntity?` | |
+| `isPaired(accountId): Boolean` | |
+| `recordBackup(record)` | `@Transaction` default body: upsert the record, pair `record.accountId` |
+| `recordRestore(record)` | `@Transaction` default body: upsert the record, delete every other paired account, pair `record.accountId` |
+| `forgetAccount(accountId)` | `@Transaction` default body: unpair it, delete the record if it is that account's |
+
+- `UserDataDao.replaceUserData(rows, record)` calls `recordRestore` inside its own transaction. `UserDataDao` is the
+  one abstract-class DAO and already reaches other DAOs through `database`.
+- Written, inside `operationLock`:
+  - `backUp()`, manual or automatic, calls `recordBackup` after the manifest commits. The fingerprint comes from the
+    rows that were uploaded, and the time and counts from the manifest.
+  - `restore()` passes its record to `replaceUserData`, with the fingerprint of the rows being restored.
+  - `deleteBackup()` calls `forgetAccount`.
 
 ### In memory only
 
@@ -119,6 +140,7 @@ The transitions are in research R4:
 |---|---|---|
 | `observeUserDataInvalidations()` | `Flow<Unit>` | `invalidationTracker.createFlow("wishlists", "default_wishlist", "game_list_cross_ref", "owned_platforms", "games", emitInitialState = false).map { }` |
 | `readUserDataFingerprintRows()` | `UserDataFingerprintRows` | `@Transaction`, reads only the columns above |
+| `replaceUserData(rows, record)` | `Unit` | **Signature change**: also writes the restore's `BackupSyncRecordEntity` (see `BackupSyncDao.recordRestore`) in the same transaction |
 
 ## Fingerprint (`:core:data`, `backup/UserDataFingerprint.kt`)
 

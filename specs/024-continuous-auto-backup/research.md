@@ -77,34 +77,44 @@ It would never lose data, because the previous backup stays intact.
 **Alternatives considered**:
 - *SHA-256 through okio*: okio is not a dependency of `:core:data`, and adding one for this buys nothing.
 - *`String.hashCode()`*: only 32 bits.
-- *Storing the canonical string itself*: notes can be long. It would duplicate user data into preferences.
+- *Storing the canonical string itself*: notes can be long. It would duplicate user data into a second table.
 
-## R3. What the device remembers: a backup record and paired accounts, in DataStore
+## R3. What the device remembers: a backup record and paired accounts, in Room (owner, 2026-12-07)
 
-**Decision**: a new `internal` `BackupSyncStateStore` in `:core:data`, over the existing `settings` DataStore, keeps:
-- **The backup record**: `accountId`, `fingerprint`, `createdAtEpochMillis`, `listCount`, `gameCount`. These describe
-  the last backup this device made, or the last backup it restored, for one account. It is written by
-  `BackupRepositoryImpl` after every successful manual backup, automatic backup and restore, still inside the lock.
-- **Paired accounts**: the set of account ids this device has been brought together with (FR-008).
+**Decision**: two new Room entities, read and written through a new `BackupSyncDao`:
+- **`BackupSyncRecordEntity`** (`backup_sync_record`, one row, fixed primary key `0`, like `default_wishlist`):
+  `accountId`, `fingerprint`, `createdAtEpochMillis`, `listCount`, `gameCount`. It describes the last backup this
+  device made, or the last backup it restored, for one account.
+- **`PairedAccountEntity`** (`backup_paired_accounts`, primary key `accountId`): one row per account this device has
+  been brought together with (FR-008). It is rows, not a list column, which the database rules require.
 
-The automatic-backup switch and its one-time consent are user preferences, so they go in a separate
+Neither table is user data: they are not in `UserDataRows` or the snapshot, `replaceUserData` does not clear them, and
+the invalidation flow of R1 does not watch them, so writing the record never triggers a backup.
+
+The automatic-backup switch and its one-time consent are user preferences, so they stay in DataStore, in a separate
 `AutoBackupPreferenceStore` (R10).
 
 **Rationale**:
-- DataStore already holds the device's other non-user state (`release_dates_last_refresh_epoch_ms`). A restore never
-  touches it.
-- Clearing the app's data or reinstalling clears it together with the database, which is the safe outcome: the
-  device starts unpaired.
-- The record also gives Settings a last-backup time that does not need the network (FR-017). It is the
-  device-stored timestamp that the backup-reminder entry in `docs/tech-debt.md` was waiting for.
+- The record lives and dies with the database it describes. A database that is deleted or recreated (a destructive
+  migration while the app is unpublished) forgets the pairing in the same moment, so an empty device can never be
+  "paired" with an account it holds nothing of.
+- **A restore writes its record in the same transaction as the data.** `UserDataDao.replaceUserData` takes the record
+  and calls `BackupSyncDao.recordRestore` before it commits. The fingerprint is computed from the rows being restored.
+  The coordinator cannot see the restored tables changed while the record still describes the old data, so FR-006
+  holds without any ordering trick. With a separate store, a commit and a write would have been two steps.
+- The record gives Settings a last-backup time that needs no network (FR-017). It is the device-stored timestamp the
+  backup-reminder entry in `docs/tech-debt.md` was waiting for.
 
-**Alternatives considered**: *a Room table*. It would tie pairing to the database's own lifetime, so a database
-deleted on its own (by hand on desktop) would also forget the pairing. But it is an entity change, so a schema
-regeneration, and every existing install would crash on the identity-hash mismatch until reinstalled, because the
-version stays at 1. The case it protects is "the database file deleted while the preferences file survives", which the
-app never does on its own. FR-009 already stops an empty device from replacing a backup; a device that was emptied
-this way and then edited a little would not be stopped. **This is an accepted risk; the owner may prefer the Room
-table.**
+**Cost, accepted by the owner**: it is an entity change. Under `core/database/CLAUDE.md` that means no version bump
+(it stays at 1 with the destructive fallback), a regenerated `schemas/…/1.json` committed in the same commit, and
+existing development installs recreate their database on the next launch, losing local data.
+
+**Alternatives considered**: *the existing `settings` DataStore*. It needs no schema change, but a database deleted
+on its own would keep the pairing, and a restore would be two writes (Room, then DataStore) with a window between them.
+
+**Edge**: the restore's fingerprint comes from the rows before they are written. If a restored row set reads back
+differently (for example a game the saved-game predicate would not select), the next local check sees a difference and
+makes one extra, harmless backup. It never loses data.
 
 ## R4. Pairing rules (FR-008, clarification of 2026-12-07)
 

@@ -70,7 +70,7 @@ interface BackupRepository {
     /** Local, cheap: whether the device's data differs from the last backup or restore for the signed-in account. */
     suspend fun hasPendingChanges(): Boolean
 
-    /** The last backup this device made or restored for the signed-in account; `null` otherwise. DB/DataStore only. */
+    /** The last backup this device made or restored for the signed-in account; `null` otherwise. Room only. */
     fun observeLastBackup(): Flow<BackupInfo?>
 
     /** Emits whenever a table a backup covers is written. A hint only: check [hasPendingChanges]. */

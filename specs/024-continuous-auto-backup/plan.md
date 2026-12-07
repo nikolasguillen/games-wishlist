@@ -19,8 +19,9 @@ Technically:
   flag, survives the app being closed, ignores detail views and release-date refreshes, and ignores restores.
 - **The safety rules live in `BackupRepositoryImpl`, under its existing lock** (R5). A new `backUpAutomatically()`
   checks the fingerprint, emptiness and pairing, then runs the same upload as the manual backup.
-- **The device now remembers its last backup and its paired accounts** in DataStore (R3, R4). The manual backup and
-  the restore write them too, so Settings gets a last-backup time that needs no network.
+- **The device now remembers its last backup and its paired accounts** in two new Room tables (R3, R4, owner's
+  choice). The manual backup and the restore write them too, and a restore writes its record in the same transaction
+  as the data. Settings gets a last-backup time that needs no network.
 - **An `AutoBackupCoordinator`** in `:core:data` `commonMain` owns the triggers, the 5 s window, the 60 s ceiling, the
   retry policy and the status (R6, R8). It is started from the three entry points.
 - **`NetworkStatusProvider` gains `isOnline: Flow<Boolean>`** on Android, iOS and desktop, so a backup waiting for
@@ -39,8 +40,11 @@ Technically:
 (already in the catalog, newly applied to `:core:data`). No new library.
 
 **Storage**:
-- **Room**: no entity or schema change, no version bump. `UserDataDao` gains one invalidation `Flow` and one light read.
-- **DataStore**: seven new keys in the existing `settings` file (data-model.md).
+- **Room**: two new entities, `BackupSyncRecordEntity` and `PairedAccountEntity`, with `BackupSyncDao`. This is an
+  entity change: the version stays at 1 with the destructive fallback, and the regenerated `schemas/…/1.json` is
+  committed with it. `UserDataDao` gains one invalidation `Flow` and one light read, and `replaceUserData` takes the
+  restore's record.
+- **DataStore**: two new keys in the existing `settings` file, for the switch and the consent (data-model.md).
 - **Firestore**: unchanged documents and rules. Automatic backups write exactly what manual ones do (FR-023).
 
 **Testing**: JUnit4 + MockK + kotlinx-coroutines-test (virtual time), in `androidHostTest`:
@@ -49,12 +53,12 @@ Technically:
   - `BackupRepositoryImplTest` (extended)
   - `AutoBackupCoordinatorTest` (new)
   - `AutoBackupPreferenceStoreImplTest` (new)
-  - `BackupSyncStateStoreTest` (new)
 - `:feature:settings`: `AccountBackupViewModelTest` (extended)
 - `:shared`: `KoinGraphTest` and `DesktopKoinGraphTest`
 
-The Room invalidation flow and the light read cannot run on the host (the existing `:core:database` gap). They are
-covered by quickstart §3 rows 4, 5 and 17.
+Room cannot run on the host (the existing `:core:database` gap), so `BackupSyncDao`, the invalidation flow, the light
+read and the restore transaction are covered by quickstart §3 rows 4, 5, 11, 15 and 17. The repository tests use a
+`FakeBackupSyncDao`, an in-memory implementation of the interface, with `UserDataDao` mocked.
 
 **Target Platform**: Android (minSdk 29, compile/targetSdk 37), iOS 16+ and desktop (JVM 17). These are the three
 platforms with cloud backup.
@@ -94,8 +98,8 @@ the spec left to planning.
 | **III. UI renders** | `AccountBackupViewModel` decides: whether the switch shows, whether the consent dialog opens, the status `UiText`, and whether to replace the shown last-backup time. `AutoBackupSection` renders `AutoBackupUiModel` and emits `SetAutoBackupEnabled`. The state stays `@Immutable`, `onEvent` stays exhaustive, and collection uses `collectAsStateWithLifecycle()`. | ✅ |
 | **IV. Reuse first** | Reused: `CustomAlertDialog` for the consent, `CustomContentCard`, `MaterialTheme.spacing`, `RepositoryError.toUiText()`, `DateUtils.formatDateTime`, the preference-store pattern, the application `CoroutineScope`, `NetworkStatusProvider` (extended rather than duplicated), and `BackupRepository` (extended: **no new repository**). One new component (`AutoBackupSection`): `SettingsRow` is built for edge-to-edge groups (R14). | ✅ |
 | **V. Local verification** | `:core:data`, `:feature:settings` and `:shared` host tests; `./gradlew test`; `:androidApp:assembleDebug` with the flag on and off; the iOS link and `xcodebuild` on the Mac. No CI or lint assumed. The iOS and desktop quickstart rows are recorded as not run until run. | ✅ |
-| **Persistence** | No entity change, no version bump, no schema regeneration. Two new `UserDataDao` members, a read and a `Flow`; no write path changes. | ✅ |
-| **Injection** | `dataModule` binds `AutoBackupCoordinator` (as `AutoBackupController`), `AutoBackupPreferenceStoreImpl`, `BackupSyncStateStore` and `BuildFlagAutoBackupAvailability`. `domainModule` binds two `factoryOf` use cases. The ViewModel stays `viewModelOf`, with two more constructor parameters. No `SavedStateHandle`. Both graph tests cover the new bindings. | ✅ |
+| **Persistence** | Two new entities, so the exported schema is regenerated and committed in the same commit. The version stays at `version = 1` with the destructive fallback, and there is no `Migration`. Names follow the module's conventions (`<Name>Entity`, explicit `snake_case` table, a single fixed-key row like `default_wishlist`). **No list-shaped column**: pairing is one row per account. `BackupSyncDao` is an interface with `@Transaction` default bodies. `UserDataDao` stays the only abstract-class DAO. Games are still persisted through `GameDao.saveGame`. | ✅ |
+| **Injection** | `dataModule` binds `AutoBackupCoordinator` (as `AutoBackupController`), `AutoBackupPreferenceStoreImpl` and `BuildFlagAutoBackupAvailability`. `:core:database` binds `BackupSyncDao`. `domainModule` binds two `factoryOf` use cases. The ViewModel stays `viewModelOf`, with two more constructor parameters. No `SavedStateHandle`. Both graph tests cover the new bindings. | ✅ |
 | **Secrets** | No credential involved. The new generated object holds one boolean. | ✅ |
 | **KMP** | All logic is in `commonMain`. The only platform code is `NetworkStatusProvider.isOnline` (three implementations). It is added to `platform-contracts.md` and `desktop-platform-contracts.md` first. No library swap. | ✅ |
 
@@ -131,9 +135,18 @@ core/common/src/androidMain/.../NetworkStatusProviderImpl.kt     + default-netwo
 core/common/src/iosMain/.../NetworkStatusProviderImpl.kt         + MutableStateFlow from the existing path monitor
 core/common/src/desktopMain/.../NetworkStatusProviderImpl.kt     + 15 s interface poll
 
-core/database/src/commonMain/.../core/database/
-  dao/UserDataDao.kt                              + observeUserDataInvalidations(), readUserDataFingerprintRows()
-  userdata/  + UserDataFingerprintRows.kt, ListFingerprintRow.kt, SavedGameFingerprintRow.kt
+core/database/
+  schemas/<database FQN>/1.json                   regenerated, committed with the entities
+  CLAUDE.md                                       UserDataDao note: replaceUserData also writes the restore's record;
+                                                  the two new entities in the naming list
+  src/commonMain/.../core/database/
+    entity/  + BackupSyncRecordEntity.kt, PairedAccountEntity.kt
+    dao/     + BackupSyncDao.kt
+             UserDataDao.kt                       + observeUserDataInvalidations(), readUserDataFingerprintRows();
+                                                    replaceUserData(rows, record)
+    userdata/  + UserDataFingerprintRows.kt, ListFingerprintRow.kt, SavedGameFingerprintRow.kt
+    QuestLogDatabase.kt                           + the two entities, + backupSyncDao()
+    di/DatabaseKoin.kt                            + backupSyncDao binding
 
 core/domain/src/commonMain/.../core/domain/
   backup/    + AutoBackupController.kt, AutoBackupAvailability.kt
@@ -146,18 +159,19 @@ core/domain/src/commonMain/.../core/domain/
 core/data/
   build.gradle.kts                                + buildconfig plugin → internal object AutoBackupBuildFlags
   src/commonMain/.../core/data/
-    backup/  + AutoBackupCoordinator.kt, BackupSyncStateStore.kt, BackupSyncRecord.kt, UserDataFingerprint.kt,
-               BuildFlagAutoBackupAvailability.kt, AutoBackupConstants.kt (QUIET_WINDOW = 5.s, MAX_WAIT = 60.s)
+    backup/  + AutoBackupCoordinator.kt, UserDataFingerprint.kt, BuildFlagAutoBackupAvailability.kt,
+               AutoBackupConstants.kt (QUIET_WINDOW = 5.s, MAX_WAIT = 60.s)
     mapper/BackupMapper.kt                        + UserDataRows.toFingerprintRows()
     repository/BackupRepositoryImpl.kt            + backUpAutomatically and the record/pairing writes in
                                                     backUp/restore/deleteBackup
     settings/AutoBackupPreferenceStoreImpl.kt     new
     di/DataKoin.kt                                + four bindings
   src/androidHostTest/.../core/data/
-    backup/  + UserDataFingerprintTest.kt, AutoBackupCoordinatorTest.kt, BackupSyncStateStoreTest.kt
+    backup/  + UserDataFingerprintTest.kt, AutoBackupCoordinatorTest.kt
     settings/AutoBackupPreferenceStoreImplTest.kt
     repository/BackupRepositoryImplTest.kt        extended
-    + FakeNetworkStatusProvider.kt and FakeBackupRepository.kt where the coordinator test needs them
+    + FakeBackupSyncDao.kt (in-memory), FakeNetworkStatusProvider.kt and FakeBackupRepository.kt where the tests
+      need them
 
 feature/settings/src/commonMain/.../feature/settings/
   AccountBackupViewModel.kt                       + auto-backup state, toggle, consent
@@ -198,8 +212,9 @@ exposes a half-built feature.
    (with a stub implementation that returns `NothingToBackUp`), the two use cases, and the Koin registrations.
 2. **Fingerprint**: `UserDataFingerprintRows` and the DAO members; `UserDataFingerprint.kt` and `toFingerprintRows()`,
    with tests.
-3. **Device state**: `BackupSyncStateStore` and `AutoBackupPreferenceStoreImpl`, with tests. `backUp`, `restore` and
-   `deleteBackup` write the record and the pairing, with tests. Visible effect: none.
+3. **Device state**: the two entities and `BackupSyncDao` (with the regenerated schema), `AutoBackupPreferenceStoreImpl`
+   with tests. `backUp` and `deleteBackup` write the record and the pairing, and `restore` passes its record to
+   `replaceUserData`, with tests. Visible effect: none.
 4. **`backUpAutomatically()`**: the R5 sequence, with tests.
 5. **Connectivity**: `NetworkStatusProvider.isOnline` on the three platforms, and the contract docs.
 6. **Coordinator**: `AutoBackupCoordinator`, its availability binding and the generated flag, the three `start()`
@@ -218,10 +233,11 @@ exposes a half-built feature.
 - FNV-1a 64 matches known vectors (`""`, `"a"`, `"foobar"`).
 - `UserDataRows.toFingerprintRows()` keeps exactly the saved-game set of the DAO predicate.
 
-### `BackupRepositoryImplTest` (extended; `FakeCloudAuth`, `FakeCloudBackupStore`, mocked `UserDataDao`, in-memory DataStore)
+### `BackupRepositoryImplTest` (extended; `FakeCloudAuth`, `FakeCloudBackupStore`, mocked `UserDataDao`, `FakeBackupSyncDao`)
 - A manual backup writes the record (account, fingerprint of the uploaded rows, manifest time and counts) and pairs
   the account.
-- A restore writes the record from the restored rows, pairs the account and unpairs the others.
+- A restore passes `replaceUserData` a record built from the restored rows and the manifest, and the fake DAO ends up
+  with the account paired and every other account unpaired.
 - Automatic, signed out → `NotSignedIn`, with no store call.
 - Automatic, fingerprint equal → `AlreadyUpToDate`, with no store call.
 - Automatic, no user data → `NothingToBackUp`, with no write.
@@ -248,10 +264,14 @@ exposes a half-built feature.
 - Sign-out during `Saving` → the attempt is cancelled and the status is `Inactive`.
 - `start()` twice → one collector.
 
-### `AutoBackupPreferenceStoreImplTest`, `BackupSyncStateStoreTest`
+### `AutoBackupPreferenceStoreImplTest`
 - The defaults.
 - Enabling records consent; disabling keeps it.
-- Record round trip; pairing add, remove and replace-all.
+
+### `FakeBackupSyncDao`
+- It implements the same three `@Transaction` rules as the real DAO (`recordBackup`, `recordRestore`,
+  `forgetAccount`), and `BackupRepositoryImplTest` relies on them. The real DAO's SQL is checked on a device
+  (quickstart rows 11 and 15).
 
 ### `AccountBackupViewModelTest` (extended)
 - Unavailable or signed out → `autoBackup == null`.
@@ -266,18 +286,19 @@ exposes a half-built feature.
 
 ## Decisions for the owner
 
-These follow the spec and the clarifications, but they are worth a look before `/speckit-tasks`:
+Settled by the owner on 2026-12-07:
 
-1. **The device-side record and pairing live in DataStore, not Room** (R3). The trade-off: a database deleted on its
-   own, with the preferences file kept, would still count as paired. The alternative is a Room table, which means a
-   schema change and a reinstall on every test device.
+1. **The device-side record and pairing live in Room** (R3), in two new tables. The cost is the entity change:
+   existing development installs recreate their database on the next launch.
 2. **The flag is a committed Gradle property, `false`** (R9). Turning the feature on for a release is a one-line
    commit; testing uses `-P` or `~/.gradle/gradle.properties`.
-3. **The 60-second ceiling** for an unbroken run of changes (R6, the spec's working figure).
-4. **No closed-app background backup in this version** (R12). Android's WorkManager one-shot is the obvious
-   follow-up.
+3. **The 60-second ceiling** for an unbroken run of changes (R6).
+4. **No closed-app background backup in this version** (R12). Android's WorkManager one-shot is the follow-up.
+
+Still open, and not blocking:
+
 5. **Spec wording to correct** (R13): "reorder a list" (lists have no order), and the assumption that the last-backup
-   time was already stored on the device.
+   time was already stored on the device. `/speckit-analyze` will raise both.
 
 ## Follow-ups (not in this feature)
 
@@ -295,4 +316,6 @@ No constitution violation. Listed for visibility only:
 |---|---|---|
 | `buildconfig` plugin applied to `:core:data` | Generates the one compile-time availability flag (FR-022), as `:core:network` and `:core:cloud` already do for their keys | A hand-written `const val` in source cannot be flipped per build without editing code; `isDebugBuild` ties availability to the build type, which the spec does not ask for |
 | `NetworkStatusProvider` gains a member | The connection's return is a retry trigger (FR-012, SC-003) | A timer retry either misses SC-003 or polls Firestore while offline |
+| Two new Room entities and `BackupSyncDao` (owner, 2026-12-07) | The device must remember its last backup and its paired accounts for as long as the data they describe exists (R3) | The `settings` DataStore survives a deleted database, and a restore would be two writes with a window between them |
+| `UserDataDao.replaceUserData` takes the restore's record | The record and the restored data commit together, so FR-006 holds without an ordering trick | A second write after the transaction leaves a window where the coordinator sees changed data and an old record |
 | `BackupRepository` gains four members | The safety checks must share the manual operations' lock (R5) | Doing the checks in the coordinator is check-then-act across the lock |

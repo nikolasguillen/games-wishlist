@@ -21,7 +21,7 @@ How to prove the feature works, end to end. The rules behind each check are in [
 
 | Command (Windows: `.\gradlew.bat`) | Covers |
 |---|---|
-| `./gradlew :core:data:testAndroidHostTest --console=plain -q` | `UserDataFingerprintTest`, `BackupRepositoryImplTest` (the automatic backup and the record/pairing cases), `AutoBackupCoordinatorTest` (virtual time), `AutoBackupPreferenceStoreImplTest`, `BackupSyncStateStoreTest` |
+| `./gradlew :core:data:testAndroidHostTest --console=plain -q` | `UserDataFingerprintTest`, `BackupRepositoryImplTest` (the automatic backup and the record/pairing cases), `AutoBackupCoordinatorTest` (virtual time), `AutoBackupPreferenceStoreImplTest` |
 | `./gradlew :feature:settings:testAndroidHostTest --console=plain -q` | `AccountBackupViewModelTest`: the switch, the consent dialog, the status mapping, the last-backup update |
 | `./gradlew :shared:testAndroidHostTest --console=plain -q` | `KoinGraphTest` |
 | `./gradlew :shared:desktopTest --console=plain -q` | `DesktopKoinGraphTest` |
