@@ -271,7 +271,7 @@ class BackupRepositoryImplTest {
 
         init {
             coEvery { dao.readCoverPaths() } returns emptyList()
-            coEvery { dao.replaceUserData(capture(replaced)) } just runs
+            coEvery { dao.replaceUserData(capture(replaced), any()) } just runs
         }
     }
 
@@ -289,7 +289,7 @@ class BackupRepositoryImplTest {
 
         assertEquals(RepositoryError.BackupNotFound, (result as AppResult.Failure).error)
         assertTrue(store.calls.none { it.startsWith("readPart") })
-        coVerify(exactly = 0) { device.dao.replaceUserData(any()) }
+        coVerify(exactly = 0) { device.dao.replaceUserData(any(), any()) }
     }
 
     @Test
@@ -302,7 +302,7 @@ class BackupRepositoryImplTest {
 
         assertEquals(RepositoryError.BackupFromNewerVersion, (result as AppResult.Failure).error)
         assertTrue(store.calls.none { it.startsWith("readPart") })
-        coVerify(exactly = 0) { device.dao.replaceUserData(any()) }
+        coVerify(exactly = 0) { device.dao.replaceUserData(any(), any()) }
     }
 
     @Test
@@ -315,7 +315,7 @@ class BackupRepositoryImplTest {
         val result = device.repository.restore()
 
         assertEquals(RepositoryError.BackupUnreadable, (result as AppResult.Failure).error)
-        coVerify(exactly = 0) { device.dao.replaceUserData(any()) }
+        coVerify(exactly = 0) { device.dao.replaceUserData(any(), any()) }
         assertTrue(device.covers.files.isEmpty())
     }
 
@@ -331,7 +331,7 @@ class BackupRepositoryImplTest {
         val result = device.repository.restore()
 
         assertEquals(RepositoryError.BackupUnreadable, (result as AppResult.Failure).error)
-        coVerify(exactly = 0) { device.dao.replaceUserData(any()) }
+        coVerify(exactly = 0) { device.dao.replaceUserData(any(), any()) }
     }
 
     @Test
@@ -350,7 +350,7 @@ class BackupRepositoryImplTest {
     fun `a failing transaction deletes the imported covers and returns the error`() = runTest {
         backUpFirst()
         val device = RestoringDevice()
-        coEvery { device.dao.replaceUserData(any()) } throws IllegalStateException("disk full")
+        coEvery { device.dao.replaceUserData(any(), any()) } throws IllegalStateException("disk full")
 
         val result = device.repository.restore()
 

@@ -9,13 +9,16 @@ import com.nikolasguillen.questlog.core.common.AppVersionProvider
 import com.nikolasguillen.questlog.core.data.backup.BACKUP_FORMAT_VERSION
 import com.nikolasguillen.questlog.core.data.backup.BackupUnreadableException
 import com.nikolasguillen.questlog.core.data.backup.MAX_BACKUP_PARTS
+import com.nikolasguillen.questlog.core.data.backup.fingerprint
 import com.nikolasguillen.questlog.core.data.backup.model.BackupSnapshot
 import com.nikolasguillen.questlog.core.data.backup.joinParts
 import com.nikolasguillen.questlog.core.data.backup.toParts
 import com.nikolasguillen.questlog.core.data.local.WishlistCoverImageStorage
 import com.nikolasguillen.questlog.core.data.mapper.toBackupSnapshot
+import com.nikolasguillen.questlog.core.data.mapper.toFingerprintRows
 import com.nikolasguillen.questlog.core.data.mapper.toUserDataRows
 import com.nikolasguillen.questlog.core.database.dao.UserDataDao
+import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.BackupInfo
@@ -153,7 +156,18 @@ internal class BackupRepositoryImpl(
                 coverPaths[list.id] = path
             }
 
-            userDataDao.replaceUserData(snapshot.toUserDataRows(coverPaths))
+            // The record of what was restored commits with the data, so the restore never counts as a change to back up.
+            val restoredRows = snapshot.toUserDataRows(coverPaths)
+            userDataDao.replaceUserData(
+                rows = restoredRows,
+                record = BackupSyncRecordEntity(
+                    accountId = uid,
+                    fingerprint = restoredRows.toFingerprintRows().fingerprint(),
+                    createdAtEpochMillis = manifest.createdAtEpochMillis,
+                    listCount = manifest.listCount,
+                    gameCount = manifest.gameCount
+                )
+            )
             committed = true
 
             // The replaced lists' own cover files are garbage now. Best effort: a leftover is swept by the next restore.

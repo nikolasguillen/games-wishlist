@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.nikolasguillen.questlog.core.database.QuestLogDatabase
+import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.database.entity.DefaultWishlistEntity
 import com.nikolasguillen.questlog.core.database.entity.GameEngineCrossRef
 import com.nikolasguillen.questlog.core.database.entity.GameGenreCrossRef
@@ -14,10 +15,16 @@ import com.nikolasguillen.questlog.core.database.entity.ListEntity
 import com.nikolasguillen.questlog.core.database.entity.OwnedPlatformEntity
 import com.nikolasguillen.questlog.core.database.entity.PlatformEntity
 import com.nikolasguillen.questlog.core.database.relation.GameWithAllDetails
+import com.nikolasguillen.questlog.core.database.userdata.ListFingerprintRow
+import com.nikolasguillen.questlog.core.database.userdata.SavedGameFingerprintRow
+import com.nikolasguillen.questlog.core.database.userdata.UserDataFingerprintRows
 import com.nikolasguillen.questlog.core.database.userdata.UserDataRows
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
- * Reads and replaces all the user's data, each in one transaction, for the cloud backup.
+ * Reads and replaces all the user's data, each in one transaction, for the cloud backup, and tells the automatic backup
+ * when that data may have changed.
  *
  * An abstract class and not an interface like the other DAOs: a transaction here has to call [GameDao.saveGame], and an
  * interface DAO cannot reach another DAO. Room gives an abstract DAO the database it is built from.
@@ -37,6 +44,33 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
     )
 
     /**
+     * Emits after every write to a table a backup covers: the lists, the default pointer, the memberships, the owned
+     * platforms and the games. A hint only, never proof of a change: a game detail refresh writes `games` too, and the
+     * caller compares [readUserDataFingerprintRows] with the last backup to decide. It does not emit on collection, and
+     * it never watches the backup's own bookkeeping tables, so recording a backup cannot trigger another one.
+     */
+    fun observeUserDataInvalidations(): Flow<Unit> =
+        database.invalidationTracker
+            .createFlow(
+                "wishlists", "default_wishlist", "game_list_cross_ref", "owned_platforms", "games",
+                emitInitialState = false
+            )
+            .map { }
+
+    /**
+     * The columns the automatic backup's fingerprint reads, in one consistent read, and nothing else: cheap enough to
+     * run on every change. The saved games are the same set [readUserData] reads.
+     */
+    @Transaction
+    open suspend fun readUserDataFingerprintRows(): UserDataFingerprintRows = UserDataFingerprintRows(
+        lists = readListFingerprintRows(),
+        defaultListId = readDefaultListId(),
+        memberships = readMemberships(),
+        ownedPlatformIds = readOwnedPlatformIds(),
+        savedGames = readSavedGameFingerprintRows()
+    )
+
+    /**
      * Makes the user's data exactly [rows], all or nothing: the clears and the writes share one transaction, so a failure
      * anywhere leaves the database as it was.
      *
@@ -47,9 +81,13 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
      * A restore does **not** touch search history, `lastViewedAt`, the translations, the Discover caches or the release
      * reminders: those are not the user's data (FR-022). Games that are cached but not in [rows] stay, and lose their
      * status, priority and notes, because those belong to the data being replaced.
+     *
+     * [record] describes the restored data, and is written in the same transaction through
+     * [BackupSyncDao.recordRestore]: no observer can see the new data next to the old record and take the restore for a
+     * change to back up. The backup's own tables are not otherwise touched.
      */
     @Transaction
-    open suspend fun replaceUserData(rows: UserDataRows) {
+    open suspend fun replaceUserData(rows: UserDataRows, record: BackupSyncRecordEntity) {
         deleteDefaultList()
         deleteMemberships()
         deleteLists()
@@ -79,6 +117,8 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
         insertMemberships(rows.memberships)
         upsertPlatforms(rows.ownedPlatforms)
         insertOwnedPlatforms(rows.ownedPlatformIds.map { OwnedPlatformEntity(platformId = it) })
+
+        database.backupSyncDao().recordRestore(record)
     }
 
     /**
@@ -118,6 +158,18 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
                 "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
     )
     protected abstract suspend fun readSavedGames(): List<GameWithAllDetails>
+
+    @Query("SELECT id, name, description, icon, coverImagePath FROM wishlists")
+    protected abstract suspend fun readListFingerprintRows(): List<ListFingerprintRow>
+
+    /** The same predicate as [readSavedGames], reading only the user's own columns. */
+    @Query(
+        "SELECT DISTINCT games.id, games.status, games.priority, games.notes FROM games " +
+                "LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
+                "WHERE game_list_cross_ref.gameId IS NOT NULL " +
+                "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
+    )
+    protected abstract suspend fun readSavedGameFingerprintRows(): List<SavedGameFingerprintRow>
 
     /** The cover files the lists point at, so a restore can sweep the ones nothing references and, later, the replaced ones. */
     @Query("SELECT coverImagePath FROM wishlists WHERE coverImagePath IS NOT NULL")
