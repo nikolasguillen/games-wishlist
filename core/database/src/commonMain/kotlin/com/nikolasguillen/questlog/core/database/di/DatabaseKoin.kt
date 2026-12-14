@@ -48,4 +48,5 @@ val databaseModule = module {
     single { get<QuestLogDatabase>().discoverCacheDao() }
     single { get<QuestLogDatabase>().releaseNotificationDao() }
     single { get<QuestLogDatabase>().userDataDao() }
+    single { get<QuestLogDatabase>().backupSyncDao() }
 }
