@@ -146,12 +146,12 @@ and cancellation rules (FR-003, FR-004, FR-005, FR-020, SC-002, SC-007).
 
 ### Tests for User Story 2
 
-- [ ] T039 [US2] Add to `AutoBackupCoordinatorTest.kt`: 20 invalidations 2 s apart → exactly one `backUpAutomatically()` call, 5 s after the last (SC-002); invalidations every 3 s for 3 min → an attempt at most every 60 s and at least one at ≈60 s (FR-004); an invalidation during `Saving` → exactly one follow-up attempt after it, never two attempts at once (FR-005); switch turned off during `Pending` → no attempt; switch turned off during `Saving` → that attempt completes and no further one starts (FR-020); sign-out during `Saving` → the attempt is cancelled and the status is `Inactive` (research R11) (depends on T031).
+- [X] T039 [US2] Add to `AutoBackupCoordinatorTest.kt`: 20 invalidations 2 s apart → exactly one `backUpAutomatically()` call, 5 s after the last (SC-002); invalidations every 3 s for 3 min → an attempt at most every 60 s and at least one at ≈60 s (FR-004); an invalidation during `Saving` → exactly one follow-up attempt after it, never two attempts at once (FR-005); switch turned off during `Pending` → no attempt; switch turned off during `Saving` → that attempt completes and no further one starts (FR-020); sign-out during `Saving` → the attempt is cancelled and the status is `Inactive` (research R11) (depends on T031).
 
 ### Implementation for User Story 2
 
-- [ ] T040 [US2] In `AutoBackupCoordinator.kt` replace the fixed delay with a quiet-window-plus-ceiling timer: the window restarts on every trigger and fires 5 s after the last, but never later than `AUTO_BACKUP_MAX_WAIT` after the **first** trigger that found a pending change. Run attempts in a single loop so only one runs at a time; triggers that arrive during an attempt wait in a `Channel.CONFLATED` and start one new local check afterwards. Launch the attempt in the coordinator's `scope` (not in the `collectLatest` branch) so turning the switch off or the flag off cancels only a waiting window, while a signed-out account (the account flow going `null`) cancels the running attempt too. Keep `start()` idempotent (depends on T039).
-- [ ] T041 [US2] Run `./gradlew :core:data:testAndroidHostTest --console=plain -q`; all T039 cases pass.
+- [X] T040 [US2] In `AutoBackupCoordinator.kt` replace the fixed delay with a quiet-window-plus-ceiling timer: the window restarts on every trigger and fires 5 s after the last, but never later than `AUTO_BACKUP_MAX_WAIT` after the **first** trigger that found a pending change. Run attempts in a single loop so only one runs at a time; triggers that arrive during an attempt wait in a `Channel.CONFLATED` and start one new local check afterwards. Launch the attempt in the coordinator's `scope` (not in the `collectLatest` branch) so turning the switch off or the flag off cancels only a waiting window, while a signed-out account (the account flow going `null`) cancels the running attempt too. Keep `start()` idempotent (depends on T039).
+- [X] T041 [US2] Run `./gradlew :core:data:testAndroidHostTest --console=plain -q`; all T039 cases pass.
 
 **Checkpoint**: grouping and bounds hold. Propose a commit.
 

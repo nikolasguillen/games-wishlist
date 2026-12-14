@@ -230,4 +230,115 @@ class AutoBackupCoordinatorTest {
             assertEquals(AutoBackupStatus.Inactive, status)
         }
     }
+
+    // ---- bursts, the ceiling and overlapping attempts (US2) ----
+
+    /** A real change: the local check will see it. */
+    private fun FakeBackupRepository.change() {
+        pending = true
+        invalidate()
+    }
+
+    @Test
+    fun `twenty changes two seconds apart make one backup five seconds after the last`() = runTest {
+        val repository = repository()
+        started(repository)
+
+        repeat(20) { index ->
+            if (index > 0) advance(2.seconds)
+            repository.change()
+            runCurrent()
+        }
+        advance(5.seconds)
+        advance(1.minutes)
+
+        // The last change was at 38 s.
+        assertEquals(listOf(43_000L), repository.automaticCallTimes)
+    }
+
+    @Test
+    fun `an unbroken run of changes is still backed up once a minute`() = runTest {
+        val repository = repository()
+        started(repository)
+
+        repeat(60) { index ->
+            if (index > 0) advance(3.seconds)
+            repository.change()
+            runCurrent()
+        }
+
+        val times = repository.automaticCallTimes
+        assertEquals(60_000L, times.first())
+        assertTrue("gaps $times", times.zipWithNext().all { (a, b) -> b - a >= 60_000L })
+        assertTrue("count $times", times.size in 2..3)
+    }
+
+    @Test
+    fun `a change during an upload makes exactly one follow-up backup, never two at once`() = runTest {
+        val repository = repository().apply {
+            pending = true
+            attemptDuration = 10.seconds
+        }
+        started(repository)
+        advance(6.seconds)
+
+        repeat(4) {
+            repository.change()
+            advance(1.seconds)
+        }
+        advance(1.minutes)
+
+        // The first attempt runs from 5 s to 15 s; the follow-up waits for its own quiet window.
+        assertEquals(listOf(5_000L, 20_000L), repository.automaticCallTimes)
+        assertEquals(1, repository.maxAttemptsInFlight)
+    }
+
+    @Test
+    fun `turning the switch off while a change waits cancels the backup`() = runTest {
+        val repository = repository().apply { pending = true }
+        val coordinator = started(repository)
+        advance(3.seconds)
+
+        preferences.enabled.value = false
+        advance(1.minutes)
+
+        assertEquals(0, repository.automaticCalls)
+        assertEquals(AutoBackupStatus.Inactive, coordinator.status)
+    }
+
+    @Test
+    fun `turning the switch off during an upload lets it finish and starts no other`() = runTest {
+        val repository = repository().apply {
+            pending = true
+            attemptDuration = 10.seconds
+        }
+        val coordinator = started(repository)
+        advance(6.seconds)
+
+        preferences.enabled.value = false
+        runCurrent()
+        repository.change()
+        advance(1.minutes)
+
+        assertEquals(1, repository.automaticCalls)
+        assertEquals(1, repository.completedAttempts)
+        assertEquals(AutoBackupStatus.Inactive, coordinator.status)
+    }
+
+    @Test
+    fun `signing out during an upload cancels it`() = runTest {
+        val repository = repository().apply {
+            pending = true
+            attemptDuration = 10.seconds
+        }
+        val coordinator = started(repository)
+        advance(6.seconds)
+
+        accounts.account.value = null
+        advance(1.minutes)
+
+        assertEquals(1, repository.automaticCalls)
+        assertEquals(0, repository.completedAttempts)
+        assertEquals(AutoBackupStatus.Inactive, coordinator.status)
+    }
 }

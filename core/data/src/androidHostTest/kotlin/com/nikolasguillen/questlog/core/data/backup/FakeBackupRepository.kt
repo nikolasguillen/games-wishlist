@@ -22,6 +22,11 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     val invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
     val lastBackup = MutableStateFlow<BackupInfo?>(null)
     var pending = false
+        set(value) {
+            field = value
+            pendingWrites++
+        }
+    private var pendingWrites = 0
     val results = ArrayDeque<AppResult<AutoBackupOutcome>>()
     var attemptDuration: Duration = Duration.ZERO
     var pendingCheckFailure: Throwable? = null
@@ -46,11 +51,17 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
         automaticCallTimes += now()
         attemptsInFlight++
         maxAttemptsInFlight = maxOf(maxAttemptsInFlight, attemptsInFlight)
+        val writesBefore = pendingWrites
         try {
             delay(attemptDuration)
             val result = results.removeFirstOrNull() ?: AppResult.success(AutoBackupOutcome.BackedUp(INFO))
             val data = (result as? AppResult.Success)?.data
-            if (data is AutoBackupOutcome.BackedUp || data == AutoBackupOutcome.AlreadyUpToDate) pending = false
+            // Like the real record, which holds the fingerprint of what was uploaded: a change made during the attempt
+            // is still pending after it.
+            val changedMeanwhile = pendingWrites != writesBefore
+            if ((data is AutoBackupOutcome.BackedUp || data == AutoBackupOutcome.AlreadyUpToDate) && !changedMeanwhile) {
+                pending = false
+            }
             completedAttempts++
             return result
         } finally {

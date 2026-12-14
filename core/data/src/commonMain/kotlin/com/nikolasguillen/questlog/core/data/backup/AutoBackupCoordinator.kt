@@ -14,6 +14,8 @@ import com.nikolasguillen.questlog.core.model.AutoBackupStatus
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +34,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * while automatic backup is available, switched on and an account is signed in.
  *
  * Every trigger (becoming active, a write to the user's tables) runs a cheap local check first. Only a real difference
- * from the last backup opens the quiet window, and only the end of the window calls
- * [BackupRepository.backUpAutomatically], which decides under its lock whether writing is safe. Attempts run one at a
- * time: a trigger that arrives during one waits in a conflated channel and becomes one follow-up check.
+ * from the last backup opens the quiet window: it closes [AUTO_BACKUP_QUIET_WINDOW] after the last trigger, but never
+ * later than [AUTO_BACKUP_MAX_WAIT] after it opened. Only then is [BackupRepository.backUpAutomatically] called, which
+ * decides under its lock whether writing is safe. Attempts run one at a time: a trigger that arrives during one waits
+ * in a conflated channel and becomes one follow-up check.
+ *
+ * An attempt runs in [scope], not in the branch that started it, so turning the switch or the availability off only
+ * drops a waiting window and lets an upload already under way finish (FR-020). Signing out, or another account, cancels
+ * the upload too: the previous manifest, and so the previous backup, stays intact (research R11).
  *
  * It never shows anything (FR-012) and never throws: the account screen reads [state], nothing else does.
  */
@@ -62,6 +69,10 @@ internal class AutoBackupCoordinator(
     // Taken once and never released: tryLock is the atomic "first caller wins" that start() needs.
     private val startGuard = Mutex()
 
+    // Only touched from the activation collector and the branch it runs, which never run at the same time.
+    private var runningAttempt: Deferred<AppResult<AutoBackupOutcome>>? = null
+    private var activeAccountId: String? = null
+
     override fun start() {
         if (!startGuard.tryLock()) return
         scope.launch { publishState() }
@@ -70,11 +81,13 @@ internal class AutoBackupCoordinator(
                 availability.observeAvailable(),
                 preferenceStore.observeAutoBackupEnabled(),
                 accountRepository.observeAccount().map { it?.id }
-            ) { available, enabled, accountId -> accountId.takeIf { available && enabled } }
+            ) { available, enabled, accountId -> accountId to (available && enabled) }
                 .distinctUntilChanged()
-                // Becoming inactive, or another account, cancels whatever the previous branch was waiting for.
-                .collectLatest { accountId ->
-                    if (accountId == null) status.value = AutoBackupStatus.Inactive else runWhileActive()
+                // Any change cancels whatever the previous branch was waiting for, but not its upload: see the class KDoc.
+                .collectLatest { (accountId, switchedOn) ->
+                    if (accountId != activeAccountId) runningAttempt?.cancel()
+                    activeAccountId = accountId
+                    if (accountId != null && switchedOn) runWhileActive() else status.value = AutoBackupStatus.Inactive
                 }
         }
     }
@@ -108,8 +121,11 @@ internal class AutoBackupCoordinator(
             if (!checkPending()) continue
             status.value = AutoBackupStatus.Pending
             awaitQuietWindow(triggers)
+            // An upload left running by a previous branch finishes first, so two never overlap.
+            runningAttempt?.join()
             status.value = AutoBackupStatus.Saving
-            status.value = attempt().toStatus()
+            val upload = scope.async { attempt() }.also { runningAttempt = it }
+            status.value = upload.await().toStatus()
         }
     }
 
@@ -123,9 +139,14 @@ internal class AutoBackupCoordinator(
         false
     }
 
-    /** Returns once no trigger has arrived for [AUTO_BACKUP_QUIET_WINDOW]. */
+    /**
+     * Returns once no trigger has arrived for [AUTO_BACKUP_QUIET_WINDOW], or [AUTO_BACKUP_MAX_WAIT] after it was called,
+     * whichever comes first. Not `Flow.debounce`: that has no maximum, so an unbroken run would never be backed up.
+     */
     private suspend fun awaitQuietWindow(triggers: Channel<Unit>) {
-        while (withTimeoutOrNull(AUTO_BACKUP_QUIET_WINDOW) { triggers.receive() } != null) Unit
+        withTimeoutOrNull(AUTO_BACKUP_MAX_WAIT) {
+            while (withTimeoutOrNull(AUTO_BACKUP_QUIET_WINDOW) { triggers.receive() } != null) Unit
+        }
     }
 
     private suspend fun attempt(): AppResult<AutoBackupOutcome> = try {
