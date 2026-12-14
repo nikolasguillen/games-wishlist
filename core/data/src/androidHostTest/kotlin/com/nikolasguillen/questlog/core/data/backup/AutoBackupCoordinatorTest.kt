@@ -30,6 +30,7 @@ class AutoBackupCoordinatorTest {
     }
     private val preferences = FakeAutoBackupPreferenceStore(enabled = true)
     private val accounts = FakeAccountRepository(account)
+    private val network = FakeNetworkStatusProvider()
 
     private fun TestScope.repository() = FakeBackupRepository(now = { currentTime })
 
@@ -38,6 +39,7 @@ class AutoBackupCoordinatorTest {
         accountRepository = accounts,
         preferenceStore = preferences,
         availability = availability,
+        networkStatusProvider = network,
         scope = backgroundScope
     ).also {
         it.start()
@@ -340,5 +342,102 @@ class AutoBackupCoordinatorTest {
         assertEquals(1, repository.automaticCalls)
         assertEquals(0, repository.completedAttempts)
         assertEquals(AutoBackupStatus.Inactive, coordinator.status)
+    }
+
+    // ---- offline and failures (US3) ----
+
+    /** A first attempt that ends in [result], then the connection drops; returns the coordinator. */
+    private fun TestScope.failedOnce(repository: FakeBackupRepository, result: AppResult<AutoBackupOutcome>) =
+        started(repository.apply {
+            pending = true
+            results += result
+        }).also {
+            advance(5.seconds)
+            network.online.value = false
+            runCurrent()
+        }
+
+    @Test
+    fun `waiting for the connection backs up within the quiet window once it returns`() = runTest {
+        val repository = repository()
+        val coordinator = failedOnce(repository, AppResult.failure(RepositoryError.NoNetwork))
+        assertEquals(AutoBackupStatus.WaitingForConnection, coordinator.status)
+        advance(2.minutes)
+
+        network.online.value = true
+        runCurrent()
+        advance(5.seconds)
+
+        assertEquals(2, repository.automaticCalls)
+        assertEquals(AutoBackupStatus.UpToDate, coordinator.status)
+    }
+
+    @Test
+    fun `an expired session is not retried when the connection returns`() = runTest {
+        val repository = repository()
+        val coordinator = failedOnce(repository, AppResult.failure(RepositoryError.NotSignedIn))
+
+        network.online.value = true
+        advance(1.minutes)
+
+        assertEquals(1, repository.automaticCalls)
+        assertEquals(AutoBackupStatus.Failed(RepositoryError.NotSignedIn), coordinator.status)
+    }
+
+    @Test
+    fun `a backup too large is not retried when the connection returns`() = runTest {
+        val repository = repository()
+        failedOnce(repository, AppResult.failure(RepositoryError.BackupTooLarge))
+
+        network.online.value = true
+        advance(1.minutes)
+
+        assertEquals(1, repository.automaticCalls)
+    }
+
+    @Test
+    fun `any other failure is retried once when the connection returns`() = runTest {
+        val repository = repository()
+        failedOnce(repository, AppResult.failure(RepositoryError.Unknown()))
+
+        network.online.value = true
+        advance(1.minutes)
+
+        assertEquals(2, repository.automaticCalls)
+    }
+
+    @Test
+    fun `the connection returning while up to date starts nothing`() = runTest {
+        val repository = repository()
+        started(repository)
+        network.online.value = false
+        runCurrent()
+
+        network.online.value = true
+        advance(1.minutes)
+
+        assertEquals(1, repository.pendingChecks)
+        assertEquals(0, repository.automaticCalls)
+    }
+
+    @Test
+    fun `after an expired session the next change does try again`() = runTest {
+        val repository = repository()
+        failedOnce(repository, AppResult.failure(RepositoryError.NotSignedIn))
+
+        repository.change()
+        advance(5.seconds)
+
+        assertEquals(2, repository.automaticCalls)
+    }
+
+    @Test
+    fun `nothing is retried on a timer`() = runTest {
+        val repository = repository()
+        failedOnce(repository, AppResult.failure(RepositoryError.NoNetwork))
+
+        advance(10.minutes)
+
+        assertEquals(1, repository.automaticCalls)
     }
 }

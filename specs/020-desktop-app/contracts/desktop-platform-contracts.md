@@ -21,7 +21,7 @@ implementation picks at runtime through `DesktopNotifications` (below) or `os.na
 | `ReleaseReminderCoordinator` (`:core:data`) | Shared, with `beforeFirstSync` = the orphan sweep (research R15). iOS passes nothing |
 | `GameDescriptionTranslator` (`:core:domain`) | `UnsupportedDescriptionTranslator`: `UNSUPPORTED`, never translates; a download reports failure at once (unreachable) |
 | `AppVersionProvider` (`:core:common`) | `System.getProperty("questlog.version")`, set by the packaging and the run task; empty on miss |
-| `NetworkStatusProvider` (`:core:common`) | `isUnmeteredNetworkAvailable = true` (only the translation download reads it) |
+| `NetworkStatusProvider` (`:core:common`) | `isUnmeteredNetworkAvailable = true` (only the translation download reads it); `isOnline` polls every 15 s for an interface that is up, not loopback and has an address (the JVM has no change callback) |
 | `WishlistCoverImageStorage` (`:core:data`) | `javax.imageio` decode + downscale to the existing max dimension, JPEG out, in `appDataDirectory()/covers`; file name `java.util.UUID`; **never deletes the source** |
 | `rememberCoverImagePicker` (`:core:ui`) | `java.awt.FileDialog`, one file, JPEG/PNG/GIF/BMP; `source` is the absolute path |
 | `rememberTextSharer` (`:core:ui`) | Copies to the system clipboard; `copiesToClipboard = true` (contract change below) |

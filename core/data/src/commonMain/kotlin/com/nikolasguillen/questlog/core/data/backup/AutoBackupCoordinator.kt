@@ -1,5 +1,6 @@
 package com.nikolasguillen.questlog.core.data.backup
 
+import com.nikolasguillen.questlog.core.common.NetworkStatusProvider
 import com.nikolasguillen.questlog.core.data.repository.toRepositoryError
 import com.nikolasguillen.questlog.core.domain.backup.AutoBackupAvailability
 import com.nikolasguillen.questlog.core.domain.backup.AutoBackupController
@@ -33,7 +34,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Backs up the user's data a few seconds after it changes, for as long as the app process lives. It is active only
  * while automatic backup is available, switched on and an account is signed in.
  *
- * Every trigger (becoming active, a write to the user's tables) runs a cheap local check first. Only a real difference
+ * Every trigger (becoming active, a write to the user's tables, the connection returning after a failure it can fix)
+ * runs a cheap local check first. Only a real difference
  * from the last backup opens the quiet window: it closes [AUTO_BACKUP_QUIET_WINDOW] after the last trigger, but never
  * later than [AUTO_BACKUP_MAX_WAIT] after it opened. Only then is [BackupRepository.backUpAutomatically] called, which
  * decides under its lock whether writing is safe. Attempts run one at a time: a trigger that arrives during one waits
@@ -50,6 +52,7 @@ internal class AutoBackupCoordinator(
     private val accountRepository: AccountRepository,
     private val preferenceStore: AutoBackupPreferenceStore,
     private val availability: AutoBackupAvailability,
+    private val networkStatusProvider: NetworkStatusProvider,
     private val scope: CoroutineScope
 ) : AutoBackupController {
 
@@ -116,6 +119,13 @@ internal class AutoBackupCoordinator(
         // Becoming active is a trigger: a change made while inactive, or before the app was closed, is still pending.
         triggers.trySend(Unit)
         launch { backupRepository.observeUserDataInvalidations().collect { triggers.trySend(Unit) } }
+        launch {
+            var wasOnline: Boolean? = null
+            networkStatusProvider.isOnline.collect { online ->
+                if (wasOnline == false && online && status.value.retriesWhenOnline()) triggers.trySend(Unit)
+                wasOnline = online
+            }
+        }
 
         for (trigger in triggers) {
             if (!checkPending()) continue
@@ -158,11 +168,29 @@ internal class AutoBackupCoordinator(
     }
 
     /**
+     * Whether the connection returning is worth a new attempt (research R8, FR-014). There is no timer anywhere, so a
+     * failure retrying cannot fix never loops; the next change or the next start is always a retry.
+     * - `WaitingForConnection` → yes: the connection was the problem.
+     * - `Failed(NotSignedIn)` → no: the session expired, and only signing in again fixes it.
+     * - `Failed(BackupTooLarge)` → no: the collection has to shrink first.
+     * - `Failed(anything else)` → yes, once: it may have been the connection in another form.
+     * - every other status → no: nothing failed, or an attempt is already on its way.
+     */
+    private fun AutoBackupStatus.retriesWhenOnline(): Boolean = when (this) {
+        AutoBackupStatus.WaitingForConnection -> true
+        is AutoBackupStatus.Failed -> error != RepositoryError.NotSignedIn && error != RepositoryError.BackupTooLarge
+        AutoBackupStatus.Inactive, AutoBackupStatus.Checking, AutoBackupStatus.UpToDate, AutoBackupStatus.Pending,
+        AutoBackupStatus.Saving, is AutoBackupStatus.Paused -> false
+    }
+
+    /**
      * The status each outcome leaves behind (research R8):
      * - `BackedUp`, `AlreadyUpToDate` → `UpToDate`.
      * - `NothingToBackUp`, `NotPaired` → `Paused`, retried on the next change.
-     * - `NoNetwork`, `RequestTimeout` → `WaitingForConnection`, retried on the next change or start.
-     * - any other failure → `Failed(error)`, retried on the next change or start.
+     * - `NoNetwork`, `RequestTimeout` → `WaitingForConnection`, retried when the connection returns, on the next change
+     *   or at the next start.
+     * - any other failure → `Failed(error)`, retried on the next change or at the next start, and when the connection
+     *   returns unless [retriesWhenOnline] says otherwise.
      */
     private fun AppResult<AutoBackupOutcome>.toStatus(): AutoBackupStatus = when (this) {
         is AppResult.Success -> when (data) {

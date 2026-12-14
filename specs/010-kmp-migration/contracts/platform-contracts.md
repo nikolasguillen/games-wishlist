@@ -154,13 +154,17 @@ interface ReleaseReminderText {                              // implemented in :
 
 ```kotlin
 interface AppVersionProvider { val versionName: String }
-interface NetworkStatusProvider { val isUnmeteredNetworkAvailable: Boolean }
+interface NetworkStatusProvider {
+    val isUnmeteredNetworkAvailable: Boolean
+    val isOnline: Flow<Boolean>   // current value first, then distinct changes (spec 024)
+}
 ```
 
 | | Android | iOS |
 |---|---|---|
 | `versionName` | `PackageManager` lookup (unchanged logic) | `NSBundle.mainBundle` `CFBundleShortVersionString`, empty on miss |
 | `isUnmeteredNetworkAvailable` | `ConnectivityManager` `NET_CAPABILITY_NOT_METERED` (unchanged) | Last `NWPathMonitor` path: `satisfied && !isExpensive && !isConstrained` |
+| `isOnline` | `callbackFlow` over `registerDefaultNetworkCallback`: `INTERNET` ∧ `VALIDATED`, unregistered on close | The same `NWPathMonitor` writes `status == satisfied` into a `StateFlow` (`false` until the first path) |
 
 ### `WishlistCoverImageStorage` — `:core:data`
 
