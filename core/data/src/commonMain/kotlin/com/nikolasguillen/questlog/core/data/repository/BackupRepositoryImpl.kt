@@ -21,9 +21,12 @@ import com.nikolasguillen.questlog.core.database.dao.UserDataDao
 import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
 import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -203,6 +206,17 @@ internal class BackupRepositoryImpl(
             AppResult.failure(e.toRepositoryError())
         }
     }
+
+    // TODO(024, T028): temporary stubs so the build stays green while the contract lands; replaced by the real
+    //  safety checks, the device record and the pairing.
+    override suspend fun backUpAutomatically(): AppResult<AutoBackupOutcome> =
+        AppResult.success(AutoBackupOutcome.NothingToBackUp)
+
+    override suspend fun hasPendingChanges(): Boolean = false
+
+    override fun observeLastBackup(): Flow<BackupInfo?> = flowOf(null)
+
+    override fun observeUserDataInvalidations(): Flow<Unit> = userDataDao.observeUserDataInvalidations()
 
     /** Reads exactly the parts the manifest lists for [stream] and puts them back together, checking the length. */
     private suspend fun downloadStream(uid: String, manifest: BackupManifestDocument, stream: BackupStreamDocument): ByteArray {

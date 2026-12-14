@@ -17,6 +17,7 @@ import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.RestoreBackupUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.SetAutoBackupEnabledUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetDiscoverFeedUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetKnownPlatformsUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.discover.GetSelectedPlatformIdsUseCase
@@ -86,6 +87,7 @@ val domainModule = module {
     factoryOf(::BackUpUseCase)
     factoryOf(::RestoreBackupUseCase)
     factoryOf(::HasLocalUserDataUseCase)
+    factoryOf(::SetAutoBackupEnabledUseCase)
     factoryOf(::GetDiscoverFeedUseCase)
     factoryOf(::GetKnownPlatformsUseCase)
     factoryOf(::GetSelectedPlatformIdsUseCase)

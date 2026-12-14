@@ -1,7 +1,9 @@
 package com.nikolasguillen.questlog.core.domain.repository
 
 import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
 import com.nikolasguillen.questlog.core.model.BackupInfo
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The user's data in the cloud: lists, saved games and owned platforms. The owner-approved third repository, kept apart
@@ -33,4 +35,30 @@ interface BackupRepository {
      * at parts that are gone. Succeeds when there is nothing to delete. The device's data is untouched.
      */
     suspend fun deleteBackup(): AppResult<Unit>
+
+    /**
+     * Backs up only when it is both needed and safe, under the same lock as the manual operations, so it never runs
+     * between their checks and their writes. In order: signed in; the account is not being deleted; the device's data
+     * differs from the last backup or restore for this account; the device is not empty; and the device is paired with
+     * the account, or the account has no backup yet. A refusal by design is a [AutoBackupOutcome], not a failure.
+     */
+    suspend fun backUpAutomatically(): AppResult<AutoBackupOutcome>
+
+    /**
+     * Whether the device's data differs from the last backup or restore this device made for the signed-in account.
+     * Local and cheap: no network. `true` when there is no such backup.
+     */
+    suspend fun hasPendingChanges(): Boolean
+
+    /**
+     * The last backup this device made or restored for the signed-in account, and every later change; `null` when there
+     * is none, or when it belongs to another account. Read from the device, never from the network.
+     */
+    fun observeLastBackup(): Flow<BackupInfo?>
+
+    /**
+     * Emits whenever a table a backup covers is written. A hint only, since writes that change nothing a backup carries
+     * emit too: check [hasPendingChanges] before acting on it.
+     */
+    fun observeUserDataInvalidations(): Flow<Unit>
 }
