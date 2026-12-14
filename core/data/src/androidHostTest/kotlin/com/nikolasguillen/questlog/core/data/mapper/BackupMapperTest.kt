@@ -246,4 +246,42 @@ class BackupMapperTest {
         assertNull(restored.lists[0].icon)
         assertNull(restored.savedGames.single().game.status)
     }
+
+    private fun savedGame(id: Int, status: GameStatus? = null, priority: Int? = null) =
+        game.copy(game = game.game.copy(id = id, status = status, priority = priority))
+
+    @Test
+    fun `the fingerprint rows leave out a game with no list, status or priority`() {
+        val withStray = rows.copy(savedGames = listOf(game, savedGame(id = 7)))
+
+        assertEquals(listOf(119133), withStray.toFingerprintRows().savedGames.map { it.id })
+    }
+
+    @Test
+    fun `the fingerprint rows keep a game that is in a list, or has a status, or has a priority`() {
+        val fingerprintRows = rows.copy(
+            savedGames = listOf(
+                savedGame(id = 119133),
+                savedGame(id = 2, status = GameStatus.BOUGHT),
+                savedGame(id = 3, priority = 1)
+            )
+        ).toFingerprintRows()
+
+        assertEquals(listOf(119133, 2, 3), fingerprintRows.savedGames.map { it.id })
+    }
+
+    @Test
+    fun `the fingerprint rows carry the user's columns of lists and games`() {
+        val fingerprintRows = rows.toFingerprintRows()
+
+        assertEquals(rows.lists.map { it.coverImagePath }, fingerprintRows.lists.map { it.coverImagePath })
+        assertEquals(rows.lists.map { it.icon }, fingerprintRows.lists.map { it.icon })
+        assertEquals(2L, fingerprintRows.defaultListId)
+        assertEquals(rows.memberships, fingerprintRows.memberships)
+        assertEquals(listOf(130), fingerprintRows.ownedPlatformIds)
+        val savedGame = fingerprintRows.savedGames.single()
+        assertEquals(GameStatus.PLAYING, savedGame.status)
+        assertEquals(2, savedGame.priority)
+        assertEquals("Try the bow build", savedGame.notes)
+    }
 }

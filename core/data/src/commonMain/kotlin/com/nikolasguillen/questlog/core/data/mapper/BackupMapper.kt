@@ -27,6 +27,9 @@ import com.nikolasguillen.questlog.core.database.entity.PlatformEntity
 import com.nikolasguillen.questlog.core.database.relation.GameCompanyWithDetails
 import com.nikolasguillen.questlog.core.database.relation.GamePlatformWithDetails
 import com.nikolasguillen.questlog.core.database.relation.GameWithAllDetails
+import com.nikolasguillen.questlog.core.database.userdata.ListFingerprintRow
+import com.nikolasguillen.questlog.core.database.userdata.SavedGameFingerprintRow
+import com.nikolasguillen.questlog.core.database.userdata.UserDataFingerprintRows
 import com.nikolasguillen.questlog.core.database.userdata.UserDataRows
 import com.nikolasguillen.questlog.core.model.GameStatus
 import com.nikolasguillen.questlog.core.model.WishlistIcon
@@ -119,6 +122,37 @@ private fun GameWithAllDetails.toBackupGame() = BackupGame(
         )
     }
 )
+
+/**
+ * The part of these rows the automatic backup's fingerprint reads, so a backup or a restore can record the fingerprint
+ * of exactly the data it uploaded or wrote.
+ *
+ * The saved games are filtered with the same predicate as `UserDataDao.readSavedGames` (in some list, or with a status,
+ * or with a priority), because the light read the fingerprint is later compared with applies it. Rows from a full read
+ * already satisfy it; rows from a restored snapshot may not, and a game outside it would otherwise make the two
+ * fingerprints differ for the same database.
+ */
+internal fun UserDataRows.toFingerprintRows(): UserDataFingerprintRows {
+    val gamesInLists = memberships.mapTo(mutableSetOf()) { it.gameId }
+    return UserDataFingerprintRows(
+        lists = lists.map {
+            ListFingerprintRow(
+                id = it.id,
+                name = it.name,
+                description = it.description,
+                icon = it.icon,
+                coverImagePath = it.coverImagePath
+            )
+        },
+        defaultListId = defaultListId,
+        memberships = memberships,
+        ownedPlatformIds = ownedPlatformIds,
+        savedGames = savedGames
+            .map { it.game }
+            .filter { it.id in gamesInLists || it.status != null || it.priority != null }
+            .map { SavedGameFingerprintRow(id = it.id, status = it.status, priority = it.priority, notes = it.notes) }
+    )
+}
 
 /**
  * The inverse of [toBackupSnapshot]. [coverPaths] holds, per list id, the file a cover was imported to on this device; a
