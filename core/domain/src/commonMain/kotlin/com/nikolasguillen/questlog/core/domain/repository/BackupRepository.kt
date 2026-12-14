@@ -46,7 +46,8 @@ interface BackupRepository {
 
     /**
      * Whether the device's data differs from the last backup or restore this device made for the signed-in account.
-     * Local and cheap: no network. `true` when there is no such backup.
+     * Local and cheap: no network. `true` when there is no such backup; `false` when signed out, since nothing can be
+     * backed up.
      */
     suspend fun hasPendingChanges(): Boolean
 

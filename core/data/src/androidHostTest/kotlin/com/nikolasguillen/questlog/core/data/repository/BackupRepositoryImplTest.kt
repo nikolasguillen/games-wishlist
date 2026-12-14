@@ -9,12 +9,16 @@ import com.nikolasguillen.questlog.core.cloud.model.BackupStreamDocument
 import com.nikolasguillen.questlog.core.common.AppVersionProvider
 import com.nikolasguillen.questlog.core.data.backup.BACKUP_FORMAT_VERSION
 import com.nikolasguillen.questlog.core.data.backup.MAX_BACKUP_PARTS
+import com.nikolasguillen.questlog.core.data.backup.fingerprint
 import com.nikolasguillen.questlog.core.data.backup.joinParts
 import com.nikolasguillen.questlog.core.data.backup.model.BackupSnapshot
 import com.nikolasguillen.questlog.core.data.cloud.FakeCloudAuth
 import com.nikolasguillen.questlog.core.data.cloud.FakeCloudBackupStore
+import com.nikolasguillen.questlog.core.data.local.FakeBackupSyncDao
 import com.nikolasguillen.questlog.core.data.local.FakeWishlistCoverImageStorage
+import com.nikolasguillen.questlog.core.data.mapper.toFingerprintRows
 import com.nikolasguillen.questlog.core.database.dao.UserDataDao
+import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.database.entity.GameEntity
 import com.nikolasguillen.questlog.core.database.entity.GameListCrossRef
 import com.nikolasguillen.questlog.core.database.entity.ListEntity
@@ -22,6 +26,7 @@ import com.nikolasguillen.questlog.core.database.entity.PlatformEntity
 import com.nikolasguillen.questlog.core.database.relation.GameWithAllDetails
 import com.nikolasguillen.questlog.core.database.userdata.UserDataRows
 import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.GameStatus
 import com.nikolasguillen.questlog.core.model.GameStatus.COMPLETED
@@ -32,8 +37,13 @@ import io.mockk.just
 import io.mockk.runs
 import io.mockk.slot
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
@@ -52,6 +62,9 @@ class BackupRepositoryImplTest {
     private val store = FakeCloudBackupStore()
     private val covers = FakeWishlistCoverImageStorage()
     private val dao = mockk<UserDataDao>()
+    private val syncDao = FakeBackupSyncDao()
+    // Unconfined, so the sign-out watcher a deletion starts runs in place; a test that needs to drive it passes its own.
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val now = Instant.fromEpochMilliseconds(1_750_000_000_000L)
 
@@ -77,10 +90,12 @@ class BackupRepositoryImplTest {
         )
     )
 
-    private fun repository() = BackupRepositoryImpl(
+    private fun repository(scope: CoroutineScope = appScope) = BackupRepositoryImpl(
         cloudAuth = auth,
         cloudBackupStore = store,
         userDataDao = dao,
+        backupSyncDao = syncDao,
+        scope = scope,
         coverStorage = covers,
         appVersionProvider = object : AppVersionProvider { override val versionName = "1.0" },
         clock = object : Clock { override fun now() = this@BackupRepositoryImplTest.now },
@@ -258,11 +273,15 @@ class BackupRepositoryImplTest {
     private inner class RestoringDevice {
         val covers = FakeWishlistCoverImageStorage()
         val dao = mockk<UserDataDao>()
+        val syncDao = FakeBackupSyncDao(initialPaired = setOf("uid-other"))
         val replaced = slot<UserDataRows>()
+        val recorded = slot<BackupSyncRecordEntity>()
         val repository = BackupRepositoryImpl(
             cloudAuth = auth,
             cloudBackupStore = store,
             userDataDao = dao,
+            backupSyncDao = syncDao,
+            scope = appScope,
             coverStorage = covers,
             appVersionProvider = object : AppVersionProvider { override val versionName = "1.0" },
             clock = object : Clock { override fun now() = this@BackupRepositoryImplTest.now },
@@ -271,7 +290,10 @@ class BackupRepositoryImplTest {
 
         init {
             coEvery { dao.readCoverPaths() } returns emptyList()
-            coEvery { dao.replaceUserData(capture(replaced), any()) } just runs
+            // The real DAO writes the record inside the same transaction; the fake DAO plays that part.
+            coEvery { dao.replaceUserData(capture(replaced), capture(recorded)) } coAnswers {
+                syncDao.recordRestore(secondArg())
+            }
         }
     }
 
@@ -471,5 +493,267 @@ class BackupRepositoryImplTest {
 
         assertEquals(RepositoryError.NotSignedIn, (result as AppResult.Failure).error)
         assertTrue(store.calls.isEmpty())
+    }
+
+    @Test
+    fun `restore records what it restored and makes its account the only paired one`() = runTest {
+        backUpFirst()
+        val device = RestoringDevice()
+
+        device.repository.restore()
+
+        val expected = BackupSyncRecordEntity(
+            accountId = "uid-1",
+            fingerprint = device.replaced.captured.toFingerprintRows().fingerprint(),
+            createdAtEpochMillis = now.toEpochMilliseconds(),
+            listCount = 2,
+            gameCount = 1
+        )
+        assertEquals(expected, device.recorded.captured)
+        assertEquals(expected, device.syncDao.record.value)
+        assertEquals(setOf("uid-1"), device.syncDao.paired)
+    }
+
+    // ---- the device's record and pairing ----
+
+    private val uploadedFingerprint get() = rows.toFingerprintRows().fingerprint()
+
+    private fun recordOf(accountId: String, fingerprint: Long = uploadedFingerprint) = BackupSyncRecordEntity(
+        accountId = accountId, fingerprint = fingerprint, createdAtEpochMillis = 1L, listCount = 1, gameCount = 1
+    )
+
+    /** The device holds [rows]: the light read and the emptiness check agree with them. */
+    private fun givenDeviceData(hasUserData: Boolean = true) {
+        givenRows()
+        coEvery { dao.readUserDataFingerprintRows() } returns rows.toFingerprintRows()
+        coEvery { dao.hasUserData() } returns hasUserData
+    }
+
+    /** Some other device's backup already in the account. */
+    private fun givenExistingBackup() {
+        store.manifests["uid-1"] = BackupManifestDocument(
+            snapshotId = "theirs", formatVersion = 1, createdAtEpochMillis = 1L, appVersion = "1.0",
+            listCount = 9, gameCount = 50, streams = emptyList()
+        )
+    }
+
+    @Test
+    fun `a manual backup records the uploaded data and pairs the account`() = runTest {
+        givenRows()
+
+        repository().backUp()
+
+        assertEquals(
+            BackupSyncRecordEntity(
+                accountId = "uid-1", fingerprint = uploadedFingerprint,
+                createdAtEpochMillis = now.toEpochMilliseconds(), listCount = 2, gameCount = 1
+            ),
+            syncDao.record.value
+        )
+        assertEquals(setOf("uid-1"), syncDao.paired)
+    }
+
+    @Test
+    fun `a failed manual backup records nothing`() = runTest {
+        givenRows()
+        store.failWriteNumber = 1
+
+        repository().backUp()
+
+        assertNull(syncDao.record.value)
+        assertTrue(syncDao.paired.isEmpty())
+    }
+
+    @Test
+    fun `automatic signed out is not signed in and touches nothing`() = runTest {
+        auth.user.value = null
+
+        val result = repository().backUpAutomatically()
+
+        assertEquals(RepositoryError.NotSignedIn, (result as AppResult.Failure).error)
+        assertTrue(store.calls.isEmpty())
+    }
+
+    @Test
+    fun `automatic with data equal to the record is already up to date and reaches no server`() = runTest {
+        givenDeviceData()
+        syncDao.record.value = recordOf("uid-1")
+        syncDao.paired += "uid-1"
+
+        val result = repository().backUpAutomatically()
+
+        assertEquals(AppResult.success(AutoBackupOutcome.AlreadyUpToDate), result)
+        assertTrue(store.calls.isEmpty())
+    }
+
+    @Test
+    fun `automatic with the same data recorded for another account is not up to date`() = runTest {
+        givenDeviceData()
+        syncDao.record.value = recordOf("uid-other")
+        syncDao.paired += "uid-1"
+
+        val result = repository().backUpAutomatically()
+
+        assertTrue((result as AppResult.Success).data is AutoBackupOutcome.BackedUp)
+    }
+
+    @Test
+    fun `automatic on an empty device backs up nothing`() = runTest {
+        givenDeviceData(hasUserData = false)
+        syncDao.paired += "uid-1"
+
+        val result = repository().backUpAutomatically()
+
+        assertEquals(AppResult.success(AutoBackupOutcome.NothingToBackUp), result)
+        assertTrue(store.calls.none { it.startsWith("write") })
+    }
+
+    @Test
+    fun `automatic on an unpaired device never replaces the account's backup`() = runTest {
+        givenDeviceData()
+        givenExistingBackup()
+
+        val result = repository().backUpAutomatically()
+
+        assertEquals(AppResult.success(AutoBackupOutcome.NotPaired), result)
+        assertEquals(listOf("readManifest"), store.calls)
+        assertEquals("theirs", store.manifests.getValue("uid-1").snapshotId)
+        assertTrue(syncDao.paired.isEmpty())
+    }
+
+    @Test
+    fun `automatic on an unpaired device backs up and pairs when the account has no backup`() = runTest {
+        givenDeviceData()
+
+        val result = repository().backUpAutomatically()
+
+        val info = ((result as AppResult.Success).data as AutoBackupOutcome.BackedUp).info
+        assertEquals(BackupInfo(createdAt = now, listCount = 2, gameCount = 1), info)
+        assertTrue("writeManifest" in store.calls)
+        assertEquals(setOf("uid-1"), syncDao.paired)
+        assertEquals(uploadedFingerprint, syncDao.record.value?.fingerprint)
+    }
+
+    @Test
+    fun `automatic on a paired device replaces the account's backup`() = runTest {
+        givenDeviceData()
+        givenExistingBackup()
+        syncDao.paired += "uid-1"
+        syncDao.record.value = recordOf("uid-1", fingerprint = 42L)
+
+        val result = repository().backUpAutomatically()
+
+        assertTrue((result as AppResult.Success).data is AutoBackupOutcome.BackedUp)
+        assertEquals("readManifest", store.calls.first())
+        assertTrue(store.manifests.getValue("uid-1").snapshotId != "theirs")
+        assertEquals(uploadedFingerprint, syncDao.record.value?.fingerprint)
+    }
+
+    @Test
+    fun `automatic offline fails with no network and leaves the record alone`() = runTest {
+        givenDeviceData()
+        syncDao.paired += "uid-1"
+        val before = recordOf("uid-1", fingerprint = 42L)
+        syncDao.record.value = before
+        store.readManifestFailure = CloudException.Connectivity()
+
+        val result = repository().backUpAutomatically()
+
+        assertEquals(RepositoryError.NoNetwork, (result as AppResult.Failure).error)
+        assertEquals(listOf("readManifest"), store.calls)
+        assertEquals(before, syncDao.record.value)
+    }
+
+    @Test
+    fun `an automatic backup that waited behind a manual one of the same data does nothing`() = runTest {
+        givenDeviceData()
+        store.readManifestDelayMillis = 100
+        val repository = repository()
+
+        var automatic: AppResult<AutoBackupOutcome>? = null
+        launch { repository.backUp() }
+        launch { automatic = repository.backUpAutomatically() }
+        advanceUntilIdle()
+
+        assertEquals(AppResult.success(AutoBackupOutcome.AlreadyUpToDate), automatic)
+        assertEquals(1, store.calls.count { it == "writeManifest" })
+    }
+
+    @Test
+    fun `after its backup is deleted the account is unpaired, forgotten and refused`() = runTest {
+        givenDeviceData()
+        syncDao.paired += "uid-1"
+        syncDao.record.value = recordOf("uid-1", fingerprint = 42L)
+        val repository = repository()
+
+        repository.deleteBackup()
+        val result = repository.backUpAutomatically()
+
+        assertEquals(RepositoryError.NotSignedIn, (result as AppResult.Failure).error)
+        assertTrue(syncDao.paired.isEmpty())
+        assertNull(syncDao.record.value)
+        assertFalse("writeManifest" in store.calls)
+    }
+
+    @Test
+    fun `signing out after a deletion lets the account back up again once it signs back in`() = runTest {
+        givenDeviceData()
+        val repository = repository(scope = backgroundScope)
+        repository.deleteBackup()
+        runCurrent()
+
+        auth.user.value = null
+        runCurrent()
+        auth.user.value = signedIn
+        val result = repository.backUpAutomatically()
+
+        assertTrue((result as AppResult.Success).data is AutoBackupOutcome.BackedUp)
+    }
+
+    @Test
+    fun `signing out leaves the pairing in place`() = runTest {
+        givenRows()
+        val repository = repository()
+        repository.backUp()
+
+        auth.user.value = null
+        auth.user.value = signedIn
+
+        assertEquals(setOf("uid-1"), syncDao.paired)
+    }
+
+    @Test
+    fun `pending changes compare the device's data with the record for this account`() = runTest {
+        givenDeviceData()
+        val repository = repository()
+
+        assertTrue("no record", repository.hasPendingChanges())
+
+        syncDao.record.value = recordOf("uid-other")
+        assertTrue("another account's record", repository.hasPendingChanges())
+
+        syncDao.record.value = recordOf("uid-1", fingerprint = 42L)
+        assertTrue("a different fingerprint", repository.hasPendingChanges())
+
+        syncDao.record.value = recordOf("uid-1")
+        assertFalse("the same fingerprint", repository.hasPendingChanges())
+
+        auth.user.value = null
+        assertFalse("signed out", repository.hasPendingChanges())
+    }
+
+    @Test
+    fun `the last backup is shown only for the signed-in account`() = runTest {
+        val repository = repository()
+        syncDao.record.value = recordOf("uid-1").copy(createdAtEpochMillis = now.toEpochMilliseconds(), listCount = 2)
+
+        assertEquals(BackupInfo(createdAt = now, listCount = 2, gameCount = 1), repository.observeLastBackup().first())
+
+        syncDao.record.value = recordOf("uid-other")
+        assertNull(repository.observeLastBackup().first())
+
+        syncDao.record.value = recordOf("uid-1")
+        auth.user.value = null
+        assertNull(repository.observeLastBackup().first())
     }
 }

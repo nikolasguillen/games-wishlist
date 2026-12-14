@@ -17,6 +17,7 @@ import com.nikolasguillen.questlog.core.data.local.WishlistCoverImageStorage
 import com.nikolasguillen.questlog.core.data.mapper.toBackupSnapshot
 import com.nikolasguillen.questlog.core.data.mapper.toFingerprintRows
 import com.nikolasguillen.questlog.core.data.mapper.toUserDataRows
+import com.nikolasguillen.questlog.core.database.dao.BackupSyncDao
 import com.nikolasguillen.questlog.core.database.dao.UserDataDao
 import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
@@ -24,9 +25,12 @@ import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -45,14 +49,22 @@ internal class BackupRepositoryImpl(
     private val cloudAuth: CloudAuth,
     private val cloudBackupStore: CloudBackupStore,
     private val userDataDao: UserDataDao,
+    private val backupSyncDao: BackupSyncDao,
+    private val scope: CoroutineScope,
     private val coverStorage: WishlistCoverImageStorage,
     private val appVersionProvider: AppVersionProvider,
     private val clock: Clock,
     private val json: Json
 ) : BackupRepository {
 
-    // Backing up, restoring and deleting must never overlap: each one reads or rewrites the same documents.
+    // Backing up, restoring and deleting must never overlap: each one reads or rewrites the same documents. The automatic
+    // backup takes it too, so its safety checks and its upload see the same state.
     private val operationLock = Mutex()
+
+    // Accounts whose backup was deleted and which have not signed out since: the account itself is about to be deleted
+    // (`DeleteAccountUseCase`), and an automatic backup in between would find "no backup yet" and upload everything
+    // again. Guarded by [operationLock].
+    private val deletingAccountIds = mutableSetOf<String>()
 
     override suspend fun getBackupInfo(): AppResult<BackupInfo?> = try {
         val uid = currentUid() ?: return AppResult.failure(RepositoryError.NotSignedIn)
@@ -69,58 +81,126 @@ internal class BackupRepositoryImpl(
             // snapshot has been built and the first write has hung.
             cloudBackupStore.readManifest(uid)
 
-            val rows = userDataDao.readUserData()
-            val covers = readCovers(rows.lists.mapNotNull { list -> list.coverImagePath?.let { list.id to it } })
-            val snapshot = rows.toBackupSnapshot(
-                createdAt = clock.now(),
-                appVersion = appVersionProvider.versionName,
-                coverListIds = covers.keys
-            )
-
-            val streams = buildList {
-                add(DATA_STREAM to json.encodeToString(BackupSnapshot.serializer(), snapshot).encodeToByteArray())
-                covers.forEach { (listId, bytes) -> add("cover-$listId" to bytes) }
-            }
-            val chunked = streams.map { (name, bytes) -> ChunkedStream(name, bytes.size.toLong(), bytes.toParts()) }
-            if (chunked.sumOf { it.parts.size } > MAX_BACKUP_PARTS) {
-                return@withLock AppResult.failure(RepositoryError.BackupTooLarge)
-            }
-
-            val snapshotId = Uuid.random().toString()
-            val streamDocuments = chunked.map { stream ->
-                BackupStreamDocument(
-                    name = stream.name,
-                    byteLength = stream.byteLength,
-                    partIds = stream.parts.indices.map { index -> partId(snapshotId, stream.name, index) }
-                )
-            }
-            chunked.zip(streamDocuments).forEach { (stream, document) ->
-                stream.parts.forEachIndexed { index, text ->
-                    cloudBackupStore.writePart(
-                        uid = uid,
-                        partId = document.partIds[index],
-                        part = BackupPartDocument(snapshotId = snapshotId, stream = stream.name, index = index, data = text)
-                    )
-                }
-            }
-
-            val manifest = BackupManifestDocument(
-                snapshotId = snapshotId,
-                formatVersion = BACKUP_FORMAT_VERSION,
-                createdAtEpochMillis = snapshot.createdAtEpochMillis,
-                appVersion = snapshot.appVersion,
-                listCount = snapshot.lists.size,
-                gameCount = snapshot.games.size,
-                streams = streamDocuments
-            )
-            // The commit point: until this returns, the previous manifest still points at the previous, untouched parts.
-            cloudBackupStore.writeManifest(uid, manifest)
-
-            sweepStaleParts(uid, keep = streamDocuments.flatMap { it.partIds }.toSet())
-            AppResult.success(manifest.toBackupInfo())
+            upload(uid)
         } catch (e: Exception) {
             AppResult.failure(e.toRepositoryError())
         }
+    }
+
+    /**
+     * The safety checks of research R5, in order, then the same upload as [backUp]. Each refusal is decided before
+     * anything is written, and all of them under [operationLock], so a manual backup or a restore that ran while this
+     * one waited is seen: its record makes this one [AutoBackupOutcome.AlreadyUpToDate].
+     */
+    override suspend fun backUpAutomatically(): AppResult<AutoBackupOutcome> = operationLock.withLock {
+        try {
+            val uid = currentUid() ?: return@withLock AppResult.failure(RepositoryError.NotSignedIn)
+            if (uid in deletingAccountIds) return@withLock AppResult.failure(RepositoryError.NotSignedIn)
+
+            if (!differsFromRecord(uid)) return@withLock AppResult.success(AutoBackupOutcome.AlreadyUpToDate)
+
+            // FR-009: an empty device would replace whatever the account holds with nothing.
+            if (!userDataDao.hasUserData()) return@withLock AppResult.success(AutoBackupOutcome.NothingToBackUp)
+
+            // Read even when paired: offline this fails at once, as in [backUp]. FR-008: a backup this device was never
+            // brought together with is never replaced automatically.
+            val manifest = cloudBackupStore.readManifest(uid)
+            if (manifest != null && !backupSyncDao.isPaired(uid)) {
+                return@withLock AppResult.success(AutoBackupOutcome.NotPaired)
+            }
+
+            upload(uid).map { AutoBackupOutcome.BackedUp(it) }
+        } catch (e: Exception) {
+            AppResult.failure(e.toRepositoryError())
+        }
+    }
+
+    /** Signed out, nothing can be backed up, so nothing is pending. */
+    override suspend fun hasPendingChanges(): Boolean {
+        val uid = currentUid() ?: return false
+        return differsFromRecord(uid)
+    }
+
+    override fun observeLastBackup(): Flow<BackupInfo?> =
+        combine(backupSyncDao.observeRecord(), cloudAuth.currentUser) { record, user ->
+            record?.takeIf { user != null && it.accountId == user.uid }?.toBackupInfo()
+        }.distinctUntilChanged()
+
+    override fun observeUserDataInvalidations(): Flow<Unit> = userDataDao.observeUserDataInvalidations()
+
+    /** Whether the device's data differs from the last backup or restore recorded for [uid]. True when there is none. */
+    private suspend fun differsFromRecord(uid: String): Boolean {
+        val record = backupSyncDao.getRecord()?.takeIf { it.accountId == uid } ?: return true
+        return userDataDao.readUserDataFingerprintRows().fingerprint() != record.fingerprint
+    }
+
+    /**
+     * Uploads the device's data to [uid]'s backup and records it: every part, then the manifest, then the device's
+     * record and pairing, then the best-effort sweep. Runs under [operationLock]; the caller has already read the
+     * manifest, so an offline device never gets this far.
+     */
+    private suspend fun upload(uid: String): AppResult<BackupInfo> {
+        val rows = userDataDao.readUserData()
+        val covers = readCovers(rows.lists.mapNotNull { list -> list.coverImagePath?.let { list.id to it } })
+        val snapshot = rows.toBackupSnapshot(
+            createdAt = clock.now(),
+            appVersion = appVersionProvider.versionName,
+            coverListIds = covers.keys
+        )
+
+        val streams = buildList {
+            add(DATA_STREAM to json.encodeToString(BackupSnapshot.serializer(), snapshot).encodeToByteArray())
+            covers.forEach { (listId, bytes) -> add("cover-$listId" to bytes) }
+        }
+        val chunked = streams.map { (name, bytes) -> ChunkedStream(name, bytes.size.toLong(), bytes.toParts()) }
+        if (chunked.sumOf { it.parts.size } > MAX_BACKUP_PARTS) {
+            return AppResult.failure(RepositoryError.BackupTooLarge)
+        }
+
+        val snapshotId = Uuid.random().toString()
+        val streamDocuments = chunked.map { stream ->
+            BackupStreamDocument(
+                name = stream.name,
+                byteLength = stream.byteLength,
+                partIds = stream.parts.indices.map { index -> partId(snapshotId, stream.name, index) }
+            )
+        }
+        chunked.zip(streamDocuments).forEach { (stream, document) ->
+            stream.parts.forEachIndexed { index, text ->
+                cloudBackupStore.writePart(
+                    uid = uid,
+                    partId = document.partIds[index],
+                    part = BackupPartDocument(snapshotId = snapshotId, stream = stream.name, index = index, data = text)
+                )
+            }
+        }
+
+        val manifest = BackupManifestDocument(
+            snapshotId = snapshotId,
+            formatVersion = BACKUP_FORMAT_VERSION,
+            createdAtEpochMillis = snapshot.createdAtEpochMillis,
+            appVersion = snapshot.appVersion,
+            listCount = snapshot.lists.size,
+            gameCount = snapshot.games.size,
+            streams = streamDocuments
+        )
+        // The commit point: until this returns, the previous manifest still points at the previous, untouched parts.
+        cloudBackupStore.writeManifest(uid, manifest)
+
+        // The fingerprint of the rows that were uploaded, not of the database now: a change made during the upload
+        // must still count as pending.
+        backupSyncDao.recordBackup(
+            BackupSyncRecordEntity(
+                accountId = uid,
+                fingerprint = rows.toFingerprintRows().fingerprint(),
+                createdAtEpochMillis = manifest.createdAtEpochMillis,
+                listCount = manifest.listCount,
+                gameCount = manifest.gameCount
+            )
+        )
+
+        sweepStaleParts(uid, keep = streamDocuments.flatMap { it.partIds }.toSet())
+        return AppResult.success(manifest.toBackupInfo())
     }
 
     override suspend fun restore(): AppResult<BackupInfo> = operationLock.withLock {
@@ -198,6 +278,10 @@ internal class BackupRepositoryImpl(
     override suspend fun deleteBackup(): AppResult<Unit> = operationLock.withLock {
         try {
             val uid = currentUid() ?: return@withLock AppResult.failure(RepositoryError.NotSignedIn)
+            // Before anything is deleted, so even a deletion that fails part-way leaves no automatic backup behind it.
+            markDeleting(uid)
+            backupSyncDao.forgetAccount(uid)
+
             val partIds = cloudBackupStore.listPartIds(uid)
             if (partIds.isNotEmpty()) cloudBackupStore.deleteParts(uid, partIds)
             cloudBackupStore.deleteManifest(uid)
@@ -207,16 +291,17 @@ internal class BackupRepositoryImpl(
         }
     }
 
-    // TODO(024, T028): temporary stubs so the build stays green while the contract lands; replaced by the real
-    //  safety checks, the device record and the pairing.
-    override suspend fun backUpAutomatically(): AppResult<AutoBackupOutcome> =
-        AppResult.success(AutoBackupOutcome.NothingToBackUp)
-
-    override suspend fun hasPendingChanges(): Boolean = false
-
-    override fun observeLastBackup(): Flow<BackupInfo?> = flowOf(null)
-
-    override fun observeUserDataInvalidations(): Flow<Unit> = userDataDao.observeUserDataInvalidations()
+    /**
+     * Refuses automatic backups for [uid] until it signs out: the watcher clears the mark once another user, or none, is
+     * current. A failed account deletion therefore keeps them off until the user signs out and back in.
+     */
+    private fun markDeleting(uid: String) {
+        if (!deletingAccountIds.add(uid)) return
+        scope.launch {
+            cloudAuth.currentUser.first { it?.uid != uid }
+            operationLock.withLock { deletingAccountIds -= uid }
+        }
+    }
 
     /** Reads exactly the parts the manifest lists for [stream] and puts them back together, checking the length. */
     private suspend fun downloadStream(uid: String, manifest: BackupManifestDocument, stream: BackupStreamDocument): ByteArray {
@@ -255,6 +340,12 @@ internal class BackupRepositoryImpl(
     }
 
     private fun partId(snapshotId: String, stream: String, index: Int) = "$snapshotId-$stream-$index"
+
+    private fun BackupSyncRecordEntity.toBackupInfo() = BackupInfo(
+        createdAt = Instant.fromEpochMilliseconds(createdAtEpochMillis),
+        listCount = listCount,
+        gameCount = gameCount
+    )
 
     private fun BackupManifestDocument.toBackupInfo() = BackupInfo(
         createdAt = Instant.fromEpochMilliseconds(createdAtEpochMillis),
