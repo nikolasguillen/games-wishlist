@@ -1,0 +1,80 @@
+package com.nikolasguillen.questlog.core.data.backup
+
+import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
+import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
+import com.nikolasguillen.questlog.core.model.BackupInfo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+/**
+ * A hand-written [BackupRepository] for the coordinator: [invalidate] stands for a write to the user's tables, [pending]
+ * is what the local check answers, and [results] are handed out by successive automatic backups (a backup succeeds
+ * when the queue is empty). A success clears [pending], as the real record would. [attemptDuration] keeps an attempt
+ * busy in virtual time, [pendingCheckFailure] makes the local check throw, and [automaticCallTimes] records when each
+ * attempt started, by [now].
+ */
+class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
+    val invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    val lastBackup = MutableStateFlow<BackupInfo?>(null)
+    var pending = false
+    val results = ArrayDeque<AppResult<AutoBackupOutcome>>()
+    var attemptDuration: Duration = Duration.ZERO
+    var pendingCheckFailure: Throwable? = null
+
+    val automaticCallTimes = mutableListOf<Long>()
+    var pendingChecks = 0
+        private set
+    var attemptsInFlight = 0
+        private set
+    var maxAttemptsInFlight = 0
+        private set
+    var completedAttempts = 0
+        private set
+
+    val automaticCalls get() = automaticCallTimes.size
+
+    fun invalidate() {
+        invalidations.tryEmit(Unit)
+    }
+
+    override suspend fun backUpAutomatically(): AppResult<AutoBackupOutcome> {
+        automaticCallTimes += now()
+        attemptsInFlight++
+        maxAttemptsInFlight = maxOf(maxAttemptsInFlight, attemptsInFlight)
+        try {
+            delay(attemptDuration)
+            val result = results.removeFirstOrNull() ?: AppResult.success(AutoBackupOutcome.BackedUp(INFO))
+            val data = (result as? AppResult.Success)?.data
+            if (data is AutoBackupOutcome.BackedUp || data == AutoBackupOutcome.AlreadyUpToDate) pending = false
+            completedAttempts++
+            return result
+        } finally {
+            attemptsInFlight--
+        }
+    }
+
+    override suspend fun hasPendingChanges(): Boolean {
+        pendingChecks++
+        pendingCheckFailure?.let { throw it }
+        return pending
+    }
+
+    override fun observeLastBackup(): Flow<BackupInfo?> = lastBackup
+
+    override fun observeUserDataInvalidations(): Flow<Unit> = invalidations
+
+    override suspend fun getBackupInfo(): AppResult<BackupInfo?> = throw NotImplementedError()
+    override suspend fun backUp(): AppResult<BackupInfo> = throw NotImplementedError()
+    override suspend fun restore(): AppResult<BackupInfo> = throw NotImplementedError()
+    override suspend fun hasLocalUserData(): Boolean = throw NotImplementedError()
+    override suspend fun deleteBackup(): AppResult<Unit> = throw NotImplementedError()
+
+    companion object {
+        val INFO = BackupInfo(createdAt = Instant.fromEpochMilliseconds(1_750_000_000_000L), listCount = 2, gameCount = 3)
+    }
+}

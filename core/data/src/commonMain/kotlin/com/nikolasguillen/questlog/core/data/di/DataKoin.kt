@@ -1,5 +1,6 @@
 package com.nikolasguillen.questlog.core.data.di
 
+import com.nikolasguillen.questlog.core.data.backup.AutoBackupCoordinator
 import com.nikolasguillen.questlog.core.data.backup.BuildFlagAutoBackupAvailability
 import com.nikolasguillen.questlog.core.data.repository.AccountRepositoryImpl
 import com.nikolasguillen.questlog.core.data.repository.BackupRepositoryImpl
@@ -9,6 +10,7 @@ import com.nikolasguillen.questlog.core.data.settings.AutoBackupPreferenceStoreI
 import com.nikolasguillen.questlog.core.data.settings.OnboardingPreferenceStoreImpl
 import com.nikolasguillen.questlog.core.data.settings.WishlistViewModePreferenceStoreImpl
 import com.nikolasguillen.questlog.core.domain.backup.AutoBackupAvailability
+import com.nikolasguillen.questlog.core.domain.backup.AutoBackupController
 import com.nikolasguillen.questlog.core.domain.repository.AccountRepository
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
 import com.nikolasguillen.questlog.core.domain.repository.GameRepository
@@ -38,13 +40,15 @@ val dataModule = module {
     singleOf(::OnboardingPreferenceStoreImpl) { bind<OnboardingPreferenceStore>() }
     singleOf(::AutoBackupPreferenceStoreImpl) { bind<AutoBackupPreferenceStore>() }
     singleOf(::BuildFlagAutoBackupAvailability) { bind<AutoBackupAvailability>() }
+    // A single: start() is idempotent only on the one instance, and the account screen must read that instance's state.
+    singleOf(::AutoBackupCoordinator) { bind<AutoBackupController>() }
 
     // A newer build may add keys to the backup, and an older build must still read the rest (research R7).
     single { Json { ignoreUnknownKeys = true; explicitNulls = false } }
 
     single<Clock> { Clock.System }
 
-    // Outlives any single screen, so work started for one - a model download - is not cancelled when the user
-    // leaves it.
+    // Outlives any single screen, so work started for one is not cancelled when the user leaves it: the translation
+    // model download, the release refresh and reminders, the automatic backup.
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
 }

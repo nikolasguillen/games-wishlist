@@ -7,6 +7,7 @@ import com.nikolasguillen.questlog.core.data.scheduler.AppRefreshTaskBridge
 import com.nikolasguillen.questlog.core.data.scheduler.AppRefreshTaskHandler
 import com.nikolasguillen.questlog.core.data.scheduler.AppRefreshTaskRun
 import com.nikolasguillen.questlog.core.data.translation.AppleLanguageModelBridge
+import com.nikolasguillen.questlog.core.domain.backup.AutoBackupController
 import com.nikolasguillen.questlog.core.domain.radar.ReleaseRefreshScheduler
 import com.nikolasguillen.questlog.core.ui.util.NotificationAuthorization
 import com.nikolasguillen.questlog.shared.di.initKoin
@@ -57,6 +58,7 @@ fun startQuestLog(
         )
     }.koin
     koin.get<ReleaseRefreshScheduler>().schedulePeriodicRefresh()
+    koin.get<AutoBackupController>().start()
     koin.get<CoroutineScope>().launch { NotificationAuthorization.refresh() }
     koin.get<ReleaseReminderCoordinator>().start()
 }
