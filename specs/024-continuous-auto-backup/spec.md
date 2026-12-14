@@ -37,7 +37,7 @@ confirm the new game is there.
 1. **Given** a signed-in user with automatic backup on, **When** they add, remove or change a saved game (its
    status, priority, notes or list), **Then** a new backup containing that change is saved without any action
    from them.
-2. **Given** the same user, **When** they create, rename, delete or reorder a list, change a list's cover photo,
+2. **Given** the same user, **When** they create, rename or delete a list, change a list's cover photo,
    or change which list is the default wishlist, **Then** a new backup containing that change is saved.
 3. **Given** the same user, **When** they change the platforms they own, **Then** a new backup containing that
    change is saved.
@@ -202,7 +202,7 @@ and confirm the automatic backup now runs and includes the restored games plus t
 **Triggering**
 
 - **FR-001**: While a user is signed in and automatic backup is on, the app MUST save a new backup after a change
-  to anything a backup contains: lists (including the default-wishlist choice, order and cover photo), saved games
+  to anything a backup contains: lists (including the default-wishlist choice and cover photo), saved games
   (including status, priority, notes and which lists they belong to), and owned platforms.
 - **FR-001a**: Turning automatic backup on MUST count as a trigger: when the device holds data that differs from
   the last backup, one backup MUST follow after the usual 5-second wait, unless the account is paused (FR-008) or
@@ -338,8 +338,8 @@ and confirm the automatic backup now runs and includes the restored games plus t
 - **Retry**: "the next opportunity" means the next change, the connection returning while the app is open, or the
   next opening of the app. No system-scheduled background retry is promised on platforms that do not give the app
   one; any extra background scheduling on a platform that does is a plan-level improvement, not a requirement.
-- **Last-backup time**: the time of the last successful backup is already kept for the manual backup (spec 016).
-  The automatic backup updates the same value.
+- **Last-backup time**: spec 016 does not store the time of the last backup on the device; it reads it from the
+  cloud. This feature adds it on the device, and both the manual and the automatic backup write it.
 - **Two devices**: no conflict detection between devices; last backup wins (spec 016). Automatic backup makes
   overwrites more likely and this is accepted for this version.
 - **Related backlog item**: "Restore the backup automatically on sign-in" is a separate feature. This one only has

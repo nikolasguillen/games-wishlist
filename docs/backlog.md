@@ -54,23 +54,6 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - The wide-window search layout (`WideSearchLayout.kt`, `WideSearchPanel.kt`) may need the same control.
   - The slider needs strings in `strings.xml`, and the value formatting belongs in the ViewModel or a mapper, not in the composable.
 
-### Continuous automatic backup to Firebase on data changes
-- **Added:** 2026-11-25
-- **Why:** keep data synced to the cloud without requiring manual backup from Settings, reducing data loss risk and improving reliability
-- **Scope:**
-  - Automatically trigger `BackUpUseCase` when Game, GameList or their relationships change in Room (insert/update/delete)
-  - Debounce rapid-fire changes (e.g. bulk imports) into a single backup with a 5-second window
-  - Only active when signed in; silently skip if offline (retry on next change)
-  - Manual backup from Settings still works anytime
-  - Log backups to Settings: show last sync time and sync status indicator (optional UI)
-- **Where:** `:core:data` (new `AutoBackupService` or extend `BackupRepositoryImpl`), `:core:domain` (new usecase or extend existing), `feature/settings` (observe sync status), `:shared` (DI wiring)
-- **Notes:**
-  - Room's `invalidationTracker` or per-DAO `Flow<Unit>` for change detection — needs design choice on granularity
-  - `BackUpUseCase` already exists and is used by manual backup; can be reused
-  - iOS has no WorkManager, so the trigger must hook into `ReleaseRefreshRunner` or a similar shared lifecycle
-  - This feature depends on the "Pro feature unlock" being implemented first (gated behind pro tier initially)
-  - Stale graph: cannot verify exact location or dependencies; confirm in source before starting
-
 ### Pro feature unlock system
 - **Added:** 2026-11-25
 - **Why:** gate continuous backup and future premium features behind a "pro" tier, controlled remotely for A/B testing and monetization
@@ -86,6 +69,7 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - **Sync strategy:** at sign-in + manual refresh + automatic refresh when user unlocks pro via IAP
   - Consider: local cache TTL (how long before re-fetching), encryption at rest, rate limiting
   - Both iOS and Android must respect the same tier (shared feature list)
+  - the automatic backup reads `AutoBackupAvailability`; rebind it when this lands
 
 ### Restore the backup automatically on sign-in
 - **Added:** 2026-12-04

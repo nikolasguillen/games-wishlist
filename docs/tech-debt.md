@@ -69,8 +69,9 @@ Last audited: 2026-10-09.
 - **The cloud backup has no reminder**: backup and restore are manual buttons in Settings, so a user who never
   presses "Back up now" has nothing to restore after losing the device. The follow-up is a dialog (built on
   `CustomAlertDialog`) that offers a backup when the last successful one is older than a threshold or has never
-  happened, with a "not now" that snoozes it. It needs the last-backup timestamp stored on the device, which the
-  manual backup should write anyway. Left out of the first version to keep it to the two buttons.
+  happened, with a "not now" that snoozes it. The last-backup time it needs is now stored on the device
+  (`backup_sync_record`, written by every backup and restore, spec 024), so only the dialog is missing. Left out of
+  the first version to keep it to the two buttons.
 - **The iOS Firebase SDK is pinned to 11.x behind GitLive 2.7.0**: the Xcode package requirement is
   `11.15.0 ..< 12.0.0` because GitLive's Kotlin/Native bindings are generated from 11.x headers, and 12 or 13 is the
   likeliest way to a link error or a crash on the first call. Revisit when GitLive 3.0 is stable (only

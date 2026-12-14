@@ -42,7 +42,11 @@ So when you change an entity:
   game's own name and cover, `OwnedPlatformEntity`("owned_platforms") — one row per platform the user
   picked in Settings, where an empty table means "no filter", `DefaultWishlistEntity`("default_wishlist") —
   a single row, fixed primary key `0`, pointing at the user's default wishlist; its `RESTRICT` foreign key
-  is what stops that list being deleted.
+  is what stops that list being deleted, `BackupSyncRecordEntity`("backup_sync_record") — a single row, fixed primary
+  key `0`, describing the last backup this device made or restored, and `PairedAccountEntity`
+  ("backup_paired_accounts") — one row per account the device has been paired with. Those two are the backup's own
+  bookkeeping, not user data: never in `UserDataRows`, never cleared by a restore, never watched by the invalidation
+  flow.
 - Junction tables: `<A><B>CrossRef` — **no `Entity` suffix** — with `primaryKeys = [...]`.
   `GameListCrossRef`, `GamePlatformCrossRef`, `GameGenreCrossRef`, `GameCompanyCrossRef`,
   `GameEngineCrossRef`.
@@ -79,7 +83,9 @@ is how the comma-joined `artworks`/`engines` columns happened in the first place
   failure part-way rolls the clears back). Do not copy the pattern for a DAO that does not need it.
   `replaceUserData` clears and rewrites the lists, memberships, default pointer, owned platforms and the
   status/priority/notes on games; it does **not** touch search history, `lastViewedAt`, translations, the Discover
-  caches or release reminders, which are not the user's data.
+  caches or release reminders, which are not the user's data. It also writes the restore's `BackupSyncRecordEntity`
+  through `BackupSyncDao.recordRestore`, inside the same transaction, so the restored data never looks like a change
+  to back up.
 
 ## Other module facts
 

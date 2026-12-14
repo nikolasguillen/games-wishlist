@@ -95,6 +95,26 @@ refusal becomes `NotSignedIn`. A new `Cloud*` branch goes **above** the catch-al
 - **Changing `BACKUP_FORMAT_VERSION` is a compatibility decision.** An older app refuses a newer backup with
   `BackupFromNewerVersion`; a field added with a default needs no bump, since the JSON ignores unknown keys.
 
+The automatic backup reuses all of that. Its rules:
+
+- **The device remembers what it backed up.** `BackupSyncDao` holds one record (account, fingerprint of the data,
+  manifest time and counts) and the accounts the device is paired with. A backup, manual or automatic, records the
+  fingerprint of the rows it *uploaded*, after the manifest commits, and pairs the account. A restore hands its record
+  to `replaceUserData`, which writes it in the same transaction as the data, and unpairs every other account.
+  `deleteBackup()` unpairs the account and forgets its record before deleting anything.
+- **Every safety check of `backUpAutomatically()` runs under `operationLock`**, in this order: signed in; not an
+  account whose backup was just deleted (held in memory until that account signs out); the fingerprint differs from
+  the record; the device is not empty; the device is paired, or the account has no backup. A refusal by design is an
+  `AutoBackupOutcome`, not a failure. Moving a check out of the lock makes it check-then-act against a manual backup or
+  a restore.
+- **The fingerprint (`backup/UserDataFingerprint.kt`) covers exactly what a backup carries.** A new user-owned column
+  or table must be added to it, to `UserDataFingerprintRows` and its light read, and to the invalidation flow, or its
+  changes are never backed up automatically.
+- **`AutoBackupCoordinator` owns the timing and the retries**: the 5-second quiet window, the 60-second ceiling, one
+  attempt at a time, and a retry on the connection returning only for the failures it can fix. It has no timer retry
+  on purpose. It is started from the three entry points (`QuestLogApp`, `startQuestLog`, `startQuestLogDesktop`), and
+  whether it exists at all is `AutoBackupAvailability`, today the `questlog.autoBackupAvailable` Gradle property.
+
 ## Mappers
 
 Top-level **extension functions**, not mapper classes or interfaces. One file per source type family:
@@ -145,8 +165,9 @@ all free of the client: `TranslationPromptBuilder.kt` (`buildTranslationInstruct
 taking only the engine's generate step. All three are common so every engine shares one prompt
 and one cache. Keep them out of the translator — they are the parts worth unit-testing without a device.
 
-`dataModule` also registers an application-scoped `CoroutineScope` for this feature only: the model
-download has to outlive the `SettingsViewModel` that started it, or leaving the screen would cancel it.
+`dataModule` also registers the application-scoped `CoroutineScope` the model download runs in: it has to outlive the
+`SettingsViewModel` that started it, or leaving the screen would cancel it. The release refresh and reminders and the
+automatic backup use the same scope.
 
 ## Background work
 
