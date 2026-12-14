@@ -10,9 +10,13 @@ import com.nikolasguillen.questlog.core.domain.usecase.account.SignOutUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.ObserveAutoBackupStateUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.RestoreBackupUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.SetAutoBackupEnabledUseCase
 import com.nikolasguillen.questlog.core.model.Account
 import com.nikolasguillen.questlog.core.model.AppResult
+import com.nikolasguillen.questlog.core.model.AutoBackupState
+import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Instant
 
 private const val MIN_BACKUP_LOADING_MILLIS = 400L
 
@@ -49,7 +54,9 @@ class AccountBackupViewModel(
     private val restoreBackupUseCase: RestoreBackupUseCase,
     private val hasLocalUserDataUseCase: HasLocalUserDataUseCase,
     private val signOutUseCase: SignOutUseCase,
-    private val deleteAccountUseCase: DeleteAccountUseCase
+    private val deleteAccountUseCase: DeleteAccountUseCase,
+    private val observeAutoBackupStateUseCase: ObserveAutoBackupStateUseCase,
+    private val setAutoBackupEnabledUseCase: SetAutoBackupEnabledUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountBackupUiState(signInProvider = getSignInProviderUseCase()))
@@ -62,8 +69,15 @@ class AccountBackupViewModel(
     // more providers) does not read the backup a second time.
     private var loadedForAccountId: String? = null
 
+    // The latest automatic backup state: the section is drawn from it whenever the account changes too.
+    private var autoBackupState: AutoBackupState? = null
+
+    // When the backup the card shows was made, so the device's own record replaces it only when it is newer.
+    private var shownBackupAt: Instant? = null
+
     init {
         observeAccount()
+        observeAutoBackup()
     }
 
     internal fun onEvent(event: AccountBackupUiEvent) {
@@ -110,7 +124,62 @@ class AccountBackupViewModel(
                 _uiState.update { it.copy(backup = BackupStatusUiModel.Loading) }
                 loadBackupInfo()
             }
+
+            is AccountBackupUiEvent.SetAutoBackupEnabled -> setAutoBackupEnabled(event.enabled)
+            AccountBackupUiEvent.ConfirmAutoBackup -> {
+                _uiState.update { it.copy(dialog = null) }
+                viewModelScope.launch { setAutoBackupEnabledUseCase(true) }
+            }
         }
+    }
+
+    // Writing to the account without asking each time is confirmed once per device; turning it off never asks.
+    private fun setAutoBackupEnabled(enabled: Boolean) {
+        if (enabled && autoBackupState?.consentAccepted != true) {
+            _uiState.update { it.copy(dialog = AccountBackupDialog.ConfirmAutoBackup) }
+        } else {
+            viewModelScope.launch { setAutoBackupEnabledUseCase(enabled) }
+        }
+    }
+
+    // Collected for the ViewModel's whole life, like the account: the status moves while the screen is open.
+    private fun observeAutoBackup() {
+        viewModelScope.launch {
+            // The first value is the baseline: only a later backup is news for the card.
+            var previousLastBackup: BackupInfo? = null
+            var first = true
+            observeAutoBackupStateUseCase().collect { autoBackup ->
+                autoBackupState = autoBackup
+                val newLastBackup = autoBackup.lastBackup.takeIf { !first && it != previousLastBackup }
+                first = false
+                previousLastBackup = autoBackup.lastBackup
+                _uiState.update {
+                    it.copy(
+                        autoBackup = if (it.account == null) null else autoBackup.toUiModel(),
+                        autoBackupAvailable = autoBackup.available
+                    )
+                }
+                newLastBackup?.let(::showIfNewer)
+            }
+        }
+    }
+
+    /**
+     * An automatic backup this device just made replaces the time on the card when it is newer than what the card
+     * shows, or when the card says there is none. A card still loading, or unreachable, is left to its own read.
+     */
+    private fun showIfNewer(lastBackup: BackupInfo) {
+        val replaces = when (_uiState.value.backup) {
+            BackupStatusUiModel.None -> true
+            is BackupStatusUiModel.Available -> shownBackupAt.let { it == null || lastBackup.createdAt > it }
+            BackupStatusUiModel.Loading, BackupStatusUiModel.Unknown -> false
+        }
+        if (replaces) showBackup(lastBackup)
+    }
+
+    private fun showBackup(info: BackupInfo?) {
+        shownBackupAt = info?.createdAt
+        _uiState.update { it.copy(backup = info?.toUiModel() ?: BackupStatusUiModel.None) }
     }
 
     // Collected for the ViewModel's whole life: the account changes when a sign-in finishes, but also when the session
@@ -126,12 +195,14 @@ class AccountBackupViewModel(
             it.copy(
                 account = account?.toUiModel(),
                 backup = if (account == null) BackupStatusUiModel.Loading else it.backup,
+                autoBackup = if (account == null) null else autoBackupState?.toUiModel(),
                 // The account going null is what a sign-out looks like, and the dialog reporting it must outlive it.
                 dialog = if (account == null && it.dialog !is AccountBackupDialog.AccountChange) null else it.dialog
             )
         }
         if (account == null) {
             loadedForAccountId = null
+            shownBackupAt = null
         } else if (account.id != loadedForAccountId) {
             loadedForAccountId = account.id
             loadBackupInfo()
@@ -146,8 +217,7 @@ class AccountBackupViewModel(
             val result = getBackupInfoUseCase()
             minimumLoading.join()
             when (result) {
-                is AppResult.Success ->
-                    _uiState.update { it.copy(backup = result.data?.toUiModel() ?: BackupStatusUiModel.None) }
+                is AppResult.Success -> showBackup(result.data)
 
                 // Unreachable is a state the card shows with a retry, not a message on top of it.
                 is AppResult.Failure -> _uiState.update { it.copy(backup = BackupStatusUiModel.Unknown) }
@@ -244,7 +314,7 @@ class AccountBackupViewModel(
     private suspend fun performRestore() {
         when (val result = restoreBackupUseCase()) {
             is AppResult.Success -> {
-                _uiState.update { it.copy(backup = result.data.toUiModel()) }
+                showBackup(result.data)
                 _uiEffect.send(
                     AccountBackupUiEffect.ShowMessage(UiText.StringResource(Res.string.account_backup_restore_complete))
                 )
@@ -257,7 +327,7 @@ class AccountBackupViewModel(
     private suspend fun performBackUp() {
         when (val result = backUpUseCase()) {
             is AppResult.Success -> {
-                _uiState.update { it.copy(backup = result.data.toUiModel()) }
+                showBackup(result.data)
                 _uiEffect.send(
                     AccountBackupUiEffect.ShowMessage(UiText.StringResource(Res.string.account_backup_backup_complete))
                 )

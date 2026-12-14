@@ -19,6 +19,11 @@ internal sealed interface AccountBackupDialog {
     data object ConfirmDeleteAccount : AccountBackupDialog
 
     /**
+     * Automatic backup writes to the account without asking each time, so turning it on is confirmed once per device.
+     */
+    data object ConfirmAutoBackup : AccountBackupDialog
+
+    /**
      * A sign-in, sign-out or account deletion, from start to finish. While [outcome] is `null` it is running: the dialog shows a loader and
      * cannot be dismissed. Once the operation ends [outcome] says how it went and the dialog is closed with a button.
      */

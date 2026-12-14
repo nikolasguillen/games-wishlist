@@ -86,7 +86,8 @@ internal class AutoBackupCoordinator(
                 accountRepository.observeAccount().map { it?.id }
             ) { available, enabled, accountId -> accountId to (available && enabled) }
                 .distinctUntilChanged()
-                // Any change cancels whatever the previous branch was waiting for, but not its upload: see the class KDoc.
+                // Any change cancels whatever the previous branch was waiting for, but not its upload: see the class
+                // KDoc.
                 .collectLatest { (accountId, switchedOn) ->
                     if (accountId != activeAccountId) runningAttempt?.cancel()
                     activeAccountId = accountId
@@ -150,8 +151,9 @@ internal class AutoBackupCoordinator(
     }
 
     /**
-     * Returns once no trigger has arrived for [AUTO_BACKUP_QUIET_WINDOW], or [AUTO_BACKUP_MAX_WAIT] after it was called,
-     * whichever comes first. Not `Flow.debounce`: that has no maximum, so an unbroken run would never be backed up.
+     * Returns once no trigger has arrived for [AUTO_BACKUP_QUIET_WINDOW], or [AUTO_BACKUP_MAX_WAIT] after it was
+     * called, whichever comes first. Not `Flow.debounce`: that has no maximum, so an unbroken run would never be backed
+     * up.
      */
     private suspend fun awaitQuietWindow(triggers: Channel<Unit>) {
         withTimeoutOrNull(AUTO_BACKUP_MAX_WAIT) {

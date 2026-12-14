@@ -50,6 +50,18 @@
 
     <string name="account_backup_title">Account &amp; backup</string>
     <string name="account_backup_explainer">Back up your lists, saved games and owned platforms to the cloud under your account, so you can get them back on a new phone or on another platform. Nothing is backed up unless you tap Back up now.</string>
+    <string name="account_backup_explainer_auto">Back up your lists, saved games and owned platforms to the cloud under your account, so you can get them back on a new phone or on another platform. Once you sign in, you can back up yourself or turn on automatic backup.</string>
+    <string name="account_backup_auto_title">Automatic backup</string>
+    <string name="account_backup_auto_status_up_to_date">Up to date</string>
+    <string name="account_backup_auto_status_saving">Saving…</string>
+    <string name="account_backup_auto_status_offline">Waiting for a connection</string>
+    <string name="account_backup_auto_status_paused_other_backup">Paused: this account already has a backup. Restore it, or tap Back up now to replace it.</string>
+    <string name="account_backup_auto_status_paused_empty">Paused: nothing on this device to back up yet</string>
+    <string name="account_backup_auto_status_sign_in_again">Paused: sign in again to keep backing up</string>
+    <string name="account_backup_auto_status_problem">Couldn't back up: %1$s</string>
+    <string name="account_backup_auto_consent_title">Back up automatically?</string>
+    <string name="account_backup_auto_consent_message">Your lists, saved games and owned platforms will be saved to your account a few seconds after each change, without asking each time. You can turn this off at any time.</string>
+    <string name="account_backup_auto_consent_confirm">Turn on</string>
     <string name="account_backup_signed_in_as">Signed in as: </string>
     <string name="account_backup_linked_methods">Sign-in methods: </string>
     <string name="account_backup_provider_google">Google</string>

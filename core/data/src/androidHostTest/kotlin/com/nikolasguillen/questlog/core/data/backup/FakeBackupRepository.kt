@@ -12,11 +12,11 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * A hand-written [BackupRepository] for the coordinator: [invalidate] stands for a write to the user's tables, [pending]
- * is what the local check answers, and [results] are handed out by successive automatic backups (a backup succeeds
- * when the queue is empty). A success clears [pending], as the real record would. [attemptDuration] keeps an attempt
- * busy in virtual time, [pendingCheckFailure] makes the local check throw, and [automaticCallTimes] records when each
- * attempt started, by [now].
+ * A hand-written [BackupRepository] for the coordinator: [invalidate] stands for a write to the user's tables,
+ * [pending] is what the local check answers, and [results] are handed out by successive automatic backups (a backup
+ * succeeds when the queue is empty). A success clears [pending], as the real record would. [attemptDuration] keeps an
+ * attempt busy in virtual time, [pendingCheckFailure] makes the local check throw, and [automaticCallTimes] records
+ * when each attempt started, by [now].
  */
 class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     val invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
@@ -59,9 +59,8 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
             // Like the real record, which holds the fingerprint of what was uploaded: a change made during the attempt
             // is still pending after it.
             val changedMeanwhile = pendingWrites != writesBefore
-            if ((data is AutoBackupOutcome.BackedUp || data == AutoBackupOutcome.AlreadyUpToDate) && !changedMeanwhile) {
-                pending = false
-            }
+            val succeeded = data is AutoBackupOutcome.BackedUp || data == AutoBackupOutcome.AlreadyUpToDate
+            if (succeeded && !changedMeanwhile) pending = false
             completedAttempts++
             return result
         } finally {
@@ -86,6 +85,10 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     override suspend fun deleteBackup(): AppResult<Unit> = throw NotImplementedError()
 
     companion object {
-        val INFO = BackupInfo(createdAt = Instant.fromEpochMilliseconds(1_750_000_000_000L), listCount = 2, gameCount = 3)
+        val INFO = BackupInfo(
+            createdAt = Instant.fromEpochMilliseconds(1_750_000_000_000L),
+            listCount = 2,
+            gameCount = 3
+        )
     }
 }

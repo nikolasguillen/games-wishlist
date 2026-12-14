@@ -8,26 +8,42 @@ import com.nikolasguillen.questlog.core.domain.usecase.account.SignOutUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.ObserveAutoBackupStateUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.RestoreBackupUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.SetAutoBackupEnabledUseCase
 import com.nikolasguillen.questlog.core.model.Account
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AuthProvider
+import com.nikolasguillen.questlog.core.model.AutoBackupPauseReason
+import com.nikolasguillen.questlog.core.model.AutoBackupState
+import com.nikolasguillen.questlog.core.model.AutoBackupStatus
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupDialog
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEffect
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEvent
+import com.nikolasguillen.questlog.feature.settings.model.AutoBackupUiModel
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
+import com.nikolasguillen.questlog.feature.settings.mapper.toUiModel
 import com.nikolasguillen.questlog.feature.settings.model.CloudOperation
 import com.nikolasguillen.questlog.feature.settings.resources.Res
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_account_deleted
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_offline
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_paused_empty
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_paused_other_backup
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_problem
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_saving
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_sign_in_again
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_up_to_date
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_signed_in_message
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_signed_out_message
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
+import io.mockk.runs
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +87,16 @@ class AccountBackupViewModelTest {
     private val hasLocalUserDataUseCase = mockk<HasLocalUserDataUseCase>()
     private val signOutUseCase = mockk<SignOutUseCase>()
     private val deleteAccountUseCase = mockk<DeleteAccountUseCase>()
+    private val observeAutoBackupStateUseCase = mockk<ObserveAutoBackupStateUseCase>()
+    private val setAutoBackupEnabledUseCase = mockk<SetAutoBackupEnabledUseCase>()
+
+    // Unavailable by default, as in the committed build, so the tests written before automatic backup are unaffected.
+    private val autoBackup = MutableStateFlow(
+        AutoBackupState(
+            available = false, enabled = false, consentAccepted = false, status = AutoBackupStatus.Inactive,
+            lastBackup = null
+        )
+    )
 
     private val signedIn = Account(id = "uid-1", email = "ada@example.com", providers = setOf(AuthProvider.GOOGLE))
     private val info = BackupInfo(createdAt = Instant.fromEpochMilliseconds(1_750_000_000_000L), listCount = 2, gameCount = 5)
@@ -82,6 +108,8 @@ class AccountBackupViewModelTest {
         every { getSignInProviderUseCase() } returns AuthProvider.GOOGLE
         coEvery { getBackupInfoUseCase() } returns AppResult.success(null)
         coEvery { hasLocalUserDataUseCase() } returns true
+        every { observeAutoBackupStateUseCase() } returns autoBackup
+        coEvery { setAutoBackupEnabledUseCase(any()) } just runs
     }
 
     @After
@@ -91,7 +119,8 @@ class AccountBackupViewModelTest {
 
     private fun viewModel() = AccountBackupViewModel(
         observeAccountUseCase, signInUseCase, getSignInProviderUseCase, getBackupInfoUseCase, backUpUseCase, restoreBackupUseCase,
-        hasLocalUserDataUseCase, signOutUseCase, deleteAccountUseCase
+        hasLocalUserDataUseCase, signOutUseCase, deleteAccountUseCase, observeAutoBackupStateUseCase,
+        setAutoBackupEnabledUseCase
     )
 
     private fun kotlinx.coroutines.test.TestScope.collectEffects(viewModel: AccountBackupViewModel): List<AccountBackupUiEffect> {
@@ -764,6 +793,219 @@ class AccountBackupViewModelTest {
         gate.complete(Unit)
         advanceUntilIdle()
 
+        assertNull(viewModel.uiState.value.runningOperation)
+    }
+
+    // ---- automatic backup ----
+
+    private fun autoBackup(
+        status: AutoBackupStatus = AutoBackupStatus.UpToDate,
+        enabled: Boolean = true,
+        consentAccepted: Boolean = enabled,
+        lastBackup: BackupInfo? = null
+    ) = AutoBackupState(
+        available = true, enabled = enabled, consentAccepted = consentAccepted, status = status, lastBackup = lastBackup
+    )
+
+    private fun kotlinx.coroutines.test.TestScope.signedInViewModel(): AccountBackupViewModel {
+        account.value = signedIn
+        return viewModel().also { advanceUntilIdle() }
+    }
+
+    @Test
+    fun `nothing about automatic backup is drawn while it is unavailable`() = runTest(testDispatcher) {
+        val viewModel = signedInViewModel()
+
+        assertNull(viewModel.uiState.value.autoBackup)
+        assertEquals(false, viewModel.uiState.value.autoBackupAvailable)
+    }
+
+    @Test
+    fun `signed out the section is not drawn, and the explainer follows availability`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.autoBackup)
+        assertTrue(viewModel.uiState.value.autoBackupAvailable)
+
+        autoBackup.value = autoBackup.value.copy(available = false)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.autoBackupAvailable)
+    }
+
+    @Test
+    fun `signed in and available the section shows the switch and the status`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+
+        val viewModel = signedInViewModel()
+
+        assertEquals(
+            AutoBackupUiModel(
+                enabled = true,
+                status = UiText.StringResource(Res.string.account_backup_auto_status_up_to_date),
+                isProblem = false
+            ),
+            viewModel.uiState.value.autoBackup
+        )
+    }
+
+    @Test
+    fun `signing out removes the section`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+        val viewModel = signedInViewModel()
+
+        account.value = null
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.autoBackup)
+    }
+
+    @Test
+    fun `turning it on the first time asks first and changes nothing yet`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup(status = AutoBackupStatus.Inactive, enabled = false, consentAccepted = false)
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(true))
+        advanceUntilIdle()
+
+        assertEquals(AccountBackupDialog.ConfirmAutoBackup, viewModel.uiState.value.dialog)
+        coVerify(exactly = 0) { setAutoBackupEnabledUseCase(any()) }
+    }
+
+    @Test
+    fun `confirming turns it on and closes the dialog`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup(status = AutoBackupStatus.Inactive, enabled = false, consentAccepted = false)
+        val viewModel = signedInViewModel()
+        viewModel.onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(true))
+
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmAutoBackup)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 1) { setAutoBackupEnabledUseCase(true) }
+    }
+
+    @Test
+    fun `dismissing the confirmation leaves it off`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup(status = AutoBackupStatus.Inactive, enabled = false, consentAccepted = false)
+        val viewModel = signedInViewModel()
+        viewModel.onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(true))
+
+        viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 0) { setAutoBackupEnabledUseCase(any()) }
+    }
+
+    @Test
+    fun `once consent is given turning it on asks nothing`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup(status = AutoBackupStatus.Inactive, enabled = false, consentAccepted = true)
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(true))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 1) { setAutoBackupEnabledUseCase(true) }
+    }
+
+    @Test
+    fun `turning it off never asks`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(false))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 1) { setAutoBackupEnabledUseCase(false) }
+    }
+
+    @Test
+    fun `every status has its line, and pauses and failures are problems`() = runTest(testDispatcher) {
+        val viewModel = signedInViewModel()
+        val cases = listOf(
+            AutoBackupStatus.Inactive to (null to false),
+            AutoBackupStatus.Checking to (null to false),
+            AutoBackupStatus.UpToDate to
+                (UiText.StringResource(Res.string.account_backup_auto_status_up_to_date) to false),
+            AutoBackupStatus.Pending to (UiText.StringResource(Res.string.account_backup_auto_status_saving) to false),
+            AutoBackupStatus.Saving to (UiText.StringResource(Res.string.account_backup_auto_status_saving) to false),
+            AutoBackupStatus.WaitingForConnection to
+                (UiText.StringResource(Res.string.account_backup_auto_status_offline) to false),
+            AutoBackupStatus.Paused(AutoBackupPauseReason.ACCOUNT_HAS_OTHER_BACKUP) to
+                (UiText.StringResource(Res.string.account_backup_auto_status_paused_other_backup) to true),
+            AutoBackupStatus.Paused(AutoBackupPauseReason.NOTHING_TO_BACK_UP) to
+                (UiText.StringResource(Res.string.account_backup_auto_status_paused_empty) to true),
+            AutoBackupStatus.Failed(RepositoryError.NotSignedIn) to
+                (UiText.StringResource(Res.string.account_backup_auto_status_sign_in_again) to true),
+            AutoBackupStatus.Failed(RepositoryError.BackupTooLarge) to (
+                UiText.StringResource(
+                    Res.string.account_backup_auto_status_problem,
+                    RepositoryError.BackupTooLarge.toUiText()
+                ) to true
+            )
+        )
+        cases.forEach { (status, expected) ->
+            autoBackup.value = autoBackup(status = status)
+            advanceUntilIdle()
+
+            val model = viewModel.uiState.value.autoBackup
+            assertEquals("text of $status", expected.first, model?.status)
+            assertEquals("problem of $status", expected.second, model?.isProblem)
+        }
+    }
+
+    @Test
+    fun `a newer automatic backup replaces the time on the card, an older one does not`() = runTest(testDispatcher) {
+        coEvery { getBackupInfoUseCase() } returns AppResult.success(info)
+        autoBackup.value = autoBackup(lastBackup = info)
+        val viewModel = signedInViewModel()
+        val newer = info.copy(createdAt = Instant.fromEpochMilliseconds(1_760_000_000_000L), gameCount = 6)
+        val older = info.copy(createdAt = Instant.fromEpochMilliseconds(1_700_000_000_000L), gameCount = 1)
+
+        autoBackup.value = autoBackup(lastBackup = newer)
+        advanceUntilIdle()
+        assertEquals(newer.toUiModel(), viewModel.uiState.value.backup)
+
+        autoBackup.value = autoBackup(lastBackup = older)
+        advanceUntilIdle()
+        assertEquals(newer.toUiModel(), viewModel.uiState.value.backup)
+    }
+
+    @Test
+    fun `the first automatic backup replaces no backup yet`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+        val viewModel = signedInViewModel()
+        assertEquals(BackupStatusUiModel.None, viewModel.uiState.value.backup)
+
+        autoBackup.value = autoBackup(lastBackup = info)
+        advanceUntilIdle()
+
+        assertEquals(info.toUiModel(), viewModel.uiState.value.backup)
+    }
+
+    @Test
+    fun `the manual backup and restore work as before with automatic backup on`() = runTest(testDispatcher) {
+        autoBackup.value = autoBackup()
+        coEvery { backUpUseCase() } returns AppResult.success(info)
+        coEvery { restoreBackupUseCase() } returns AppResult.success(info)
+        coEvery { hasLocalUserDataUseCase() } returns false
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.BackUp)
+        advanceUntilIdle()
+        assertEquals(AccountBackupDialog.ConfirmEmptyBackup, viewModel.uiState.value.dialog)
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmEmptyBackup)
+        advanceUntilIdle()
+        viewModel.onEvent(AccountBackupUiEvent.Restore)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { backUpUseCase() }
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+        assertEquals(info.toUiModel(), viewModel.uiState.value.backup)
         assertNull(viewModel.uiState.value.runningOperation)
     }
 }

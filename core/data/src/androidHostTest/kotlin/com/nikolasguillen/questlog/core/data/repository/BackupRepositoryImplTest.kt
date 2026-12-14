@@ -63,7 +63,8 @@ class BackupRepositoryImplTest {
     private val covers = FakeWishlistCoverImageStorage()
     private val dao = mockk<UserDataDao>()
     private val syncDao = FakeBackupSyncDao()
-    // Unconfined, so the sign-out watcher a deletion starts runs in place; a test that needs to drive it passes its own.
+    // Unconfined, so the sign-out watcher a deletion starts runs in place; a test that needs to drive it passes its
+    // own scope.
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val now = Instant.fromEpochMilliseconds(1_750_000_000_000L)

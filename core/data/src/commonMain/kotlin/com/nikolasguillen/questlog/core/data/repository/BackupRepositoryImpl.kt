@@ -57,8 +57,8 @@ internal class BackupRepositoryImpl(
     private val json: Json
 ) : BackupRepository {
 
-    // Backing up, restoring and deleting must never overlap: each one reads or rewrites the same documents. The automatic
-    // backup takes it too, so its safety checks and its upload see the same state.
+    // Backing up, restoring and deleting must never overlap: each one reads or rewrites the same documents. The
+    // automatic backup takes it too, so its safety checks and its upload see the same state.
     private val operationLock = Mutex()
 
     // Accounts whose backup was deleted and which have not signed out since: the account itself is about to be deleted
@@ -128,7 +128,10 @@ internal class BackupRepositoryImpl(
 
     override fun observeUserDataInvalidations(): Flow<Unit> = userDataDao.observeUserDataInvalidations()
 
-    /** Whether the device's data differs from the last backup or restore recorded for [uid]. True when there is none. */
+    /**
+     * Whether the device's data differs from the last backup or restore recorded for [uid]. True when there is
+     * none.
+     */
     private suspend fun differsFromRecord(uid: String): Boolean {
         val record = backupSyncDao.getRecord()?.takeIf { it.accountId == uid } ?: return true
         return userDataDao.readUserDataFingerprintRows().fingerprint() != record.fingerprint
@@ -292,8 +295,8 @@ internal class BackupRepositoryImpl(
     }
 
     /**
-     * Refuses automatic backups for [uid] until it signs out: the watcher clears the mark once another user, or none, is
-     * current. A failed account deletion therefore keeps them off until the user signs out and back in.
+     * Refuses automatic backups for [uid] until it signs out: the watcher clears the mark once another user, or none,
+     * is current. A failed account deletion therefore keeps them off until the user signs out and back in.
      */
     private fun markDeleting(uid: String) {
         if (!deletingAccountIds.add(uid)) return

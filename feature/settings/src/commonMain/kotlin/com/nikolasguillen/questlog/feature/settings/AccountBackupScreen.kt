@@ -40,16 +40,19 @@ import com.nikolasguillen.questlog.core.ui.resources.back_content_description
 import com.nikolasguillen.questlog.feature.settings.components.AccountActions
 import com.nikolasguillen.questlog.feature.settings.components.AccountBackupDialogs
 import com.nikolasguillen.questlog.feature.settings.components.AccountCard
+import com.nikolasguillen.questlog.feature.settings.components.AutoBackupSection
 import com.nikolasguillen.questlog.feature.settings.components.BackupCard
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupDialog
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEffect
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEvent
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiState
 import com.nikolasguillen.questlog.feature.settings.model.AccountUiModel
+import com.nikolasguillen.questlog.feature.settings.model.AutoBackupUiModel
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
 import com.nikolasguillen.questlog.feature.settings.model.CloudOperation
 import com.nikolasguillen.questlog.feature.settings.resources.Res
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_explainer
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_explainer_auto
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_title
 import org.jetbrains.compose.resources.stringResource
 import com.nikolasguillen.questlog.core.ui.resources.Res as CoreUiRes
@@ -86,9 +89,10 @@ fun AccountBackupScreen(
 }
 
 /**
- * Signed out, only the explainer and the two sign-in buttons are offered: the app works fully without an account, and
- * nothing is stored in the cloud until the user signs in and asks for a backup. Signed in, the account and the backup
- * card take their place.
+ * Signed out, only the explainer and the sign-in button are offered: the app works fully without an account, and
+ * nothing is stored in the cloud until the user signs in and asks for a backup, by hand or by turning on automatic
+ * backup. Signed in, the account, the automatic backup section (when this build has it) and the backup card take their
+ * place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,6 +141,12 @@ internal fun AccountBackupContent(
                 SignedOutContent(state = state, onEvent = onEvent)
             } else {
                 AccountCard(account = account)
+                state.autoBackup?.let { autoBackup ->
+                    AutoBackupSection(
+                        model = autoBackup,
+                        onEnabledChange = { onEvent(AccountBackupUiEvent.SetAutoBackupEnabled(it)) }
+                    )
+                }
                 BackupCard(
                     backup = state.backup,
                     runningOperation = state.runningOperation,
@@ -162,6 +172,7 @@ internal fun AccountBackupContent(
                     AccountBackupDialog.ConfirmRestore -> onEvent(AccountBackupUiEvent.ConfirmRestore)
                     AccountBackupDialog.ConfirmSignOut -> onEvent(AccountBackupUiEvent.ConfirmSignOut)
                     AccountBackupDialog.ConfirmDeleteAccount -> onEvent(AccountBackupUiEvent.ConfirmDeleteAccount)
+                    AccountBackupDialog.ConfirmAutoBackup -> onEvent(AccountBackupUiEvent.ConfirmAutoBackup)
                     is AccountBackupDialog.AccountChange -> onEvent(AccountBackupUiEvent.DismissDialog)
                 }
             },
@@ -174,7 +185,14 @@ internal fun AccountBackupContent(
 private fun SignedOutContent(state: AccountBackupUiState, onEvent: (AccountBackupUiEvent) -> Unit) {
     val busy = state.runningOperation != null
     Text(
-        text = stringResource(Res.string.account_backup_explainer),
+        // The plain explainer says nothing is backed up without a tap, which is untrue once automatic backup exists.
+        text = stringResource(
+            if (state.autoBackupAvailable) {
+                Res.string.account_backup_explainer_auto
+            } else {
+                Res.string.account_backup_explainer
+            }
+        ),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -239,6 +257,31 @@ private fun AccountBackupSignedInWithBackupPreview() {
                     lastBackup = UiText.DynamicString("Last backup: Mar 15, 2024, 8:00 AM"),
                     summary = UiText.DynamicString("3 lists, 20 games")
                 )
+            ),
+            onEvent = {},
+            onBackClick = {},
+            snackbarHostState = remember { SnackbarHostState() }
+        )
+    }
+}
+
+@QuestLogPreviews
+@Composable
+private fun AccountBackupSignedInWithAutoBackupPreview() {
+    QuestLogTheme {
+        AccountBackupContent(
+            state = AccountBackupUiState(
+                account = AccountUiModel("ada@example.com", listOf(AuthProvider.GOOGLE)),
+                backup = BackupStatusUiModel.Available(
+                    lastBackup = UiText.DynamicString("Last backup: Mar 15, 2024, 8:00 AM"),
+                    summary = UiText.DynamicString("3 lists, 20 games")
+                ),
+                autoBackup = AutoBackupUiModel(
+                    enabled = true,
+                    status = UiText.DynamicString("Up to date"),
+                    isProblem = false
+                ),
+                autoBackupAvailable = true
             ),
             onEvent = {},
             onBackClick = {},

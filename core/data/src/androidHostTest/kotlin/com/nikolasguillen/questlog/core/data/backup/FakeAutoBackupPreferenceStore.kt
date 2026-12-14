@@ -5,7 +5,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** An in-memory [AutoBackupPreferenceStore] with the real store's rule: turning it on records the consent. */
-class FakeAutoBackupPreferenceStore(enabled: Boolean = false, consentAccepted: Boolean = enabled) : AutoBackupPreferenceStore {
+class FakeAutoBackupPreferenceStore(
+    enabled: Boolean = false,
+    consentAccepted: Boolean = enabled
+) : AutoBackupPreferenceStore {
     val enabled = MutableStateFlow(enabled)
     val consentAccepted = MutableStateFlow(consentAccepted)
 

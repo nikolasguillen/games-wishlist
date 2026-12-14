@@ -2,7 +2,10 @@ package com.nikolasguillen.questlog.core.data.backup
 
 import kotlin.time.Duration.Companion.seconds
 
-/** How long the data must stay unchanged before an automatic backup runs, so a burst of changes is one backup (FR-003). */
+/**
+ * How long the data must stay unchanged before an automatic backup runs, so a burst of changes is one backup
+ * (FR-003).
+ */
 internal val AUTO_BACKUP_QUIET_WINDOW = 5.seconds
 
 /**

@@ -18,4 +18,8 @@ internal sealed interface AccountBackupUiEvent {
 
     /** Reads the backup's status again, after it could not be reached. */
     data object Retry : AccountBackupUiEvent
+
+    /** The automatic backup switch was flipped. Turning it on the first time asks first: see [ConfirmAutoBackup]. */
+    data class SetAutoBackupEnabled(val enabled: Boolean) : AccountBackupUiEvent
+    data object ConfirmAutoBackup : AccountBackupUiEvent
 }

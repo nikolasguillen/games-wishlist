@@ -165,7 +165,8 @@ class AutoBackupCoordinatorTest {
             AppResult.failure(RepositoryError.NoNetwork) to AutoBackupStatus.WaitingForConnection,
             AppResult.failure(RepositoryError.RequestTimeout) to AutoBackupStatus.WaitingForConnection,
             AppResult.failure(RepositoryError.NotSignedIn) to AutoBackupStatus.Failed(RepositoryError.NotSignedIn),
-            AppResult.failure(RepositoryError.BackupTooLarge) to AutoBackupStatus.Failed(RepositoryError.BackupTooLarge),
+            AppResult.failure(RepositoryError.BackupTooLarge) to
+                AutoBackupStatus.Failed(RepositoryError.BackupTooLarge),
             AppResult.failure(RepositoryError.Unknown()) to AutoBackupStatus.Failed(RepositoryError.Unknown())
         )
         cases.forEach { (result, expected) ->
