@@ -38,8 +38,8 @@ safety rules) must exist before any automatic write can be allowed. All five sto
 
 **Purpose**: the one build-time switch (FR-022, research R9).
 
-- [ ] T001 Add the line `questlog.autoBackupAvailable=false` to `gradle.properties`, under a one-line comment saying it is the fixed availability flag for automatic backup (FR-022) and is turned on with `-Pquestlog.autoBackupAvailable=true` or in `~/.gradle/gradle.properties`.
-- [ ] T002 In `core/data/build.gradle.kts` apply `alias(libs.plugins.buildconfig)` and add a `buildConfig { }` block that generates `internal object AutoBackupBuildFlags` in package `com.nikolasguillen.questlog.core.data.backup` with one field `AVAILABLE: Boolean`, read from the Gradle property `questlog.autoBackupAvailable` (`providers.gradleProperty(...).orNull?.toBoolean() ?: false`). Copy the shape of the `buildConfig` block in `core/network/build.gradle.kts` (`useKotlinOutput { internalVisibility = true }`). Verify with `./gradlew :core:data:compileAndroidMain --console=plain -q`.
+- [X] T001 Add the line `questlog.autoBackupAvailable=false` to `gradle.properties`, under a one-line comment saying it is the fixed availability flag for automatic backup (FR-022) and is turned on with `-Pquestlog.autoBackupAvailable=true` or in `~/.gradle/gradle.properties`.
+- [X] T002 In `core/data/build.gradle.kts` apply `alias(libs.plugins.buildconfig)` and add a `buildConfig { }` block that generates `internal object AutoBackupBuildFlags` in package `com.nikolasguillen.questlog.core.data.backup` with one field `AVAILABLE: Boolean`, read from the Gradle property `questlog.autoBackupAvailable` (`providers.gradleProperty(...).orNull?.toBoolean() ?: false`). Copy the shape of the `buildConfig` block in `core/network/build.gradle.kts` (`useKotlinOutput { internalVisibility = true }`). Verify with `./gradlew :core:data:compileAndroidMain --console=plain -q`.
 
 ---
 

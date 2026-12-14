@@ -1,6 +1,19 @@
 plugins {
     id("questlog.kmp.library")
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.buildconfig)
+}
+
+// Generates `internal object AutoBackupBuildFlags` into commonMain's generated sources, under build/. The value is the
+// committed Gradle property `questlog.autoBackupAvailable` (gradle.properties), overridable with -P.
+buildConfig {
+    packageName("com.nikolasguillen.questlog.core.data.backup")
+    className("AutoBackupBuildFlags")
+    useKotlinOutput { internalVisibility = true }
+    buildConfigField(
+        "AVAILABLE",
+        providers.gradleProperty("questlog.autoBackupAvailable").orNull?.toBoolean() ?: false,
+    )
 }
 
 kotlin {
