@@ -14,7 +14,7 @@ import androidx.room.Entity
  * one made against text that has since changed.
  */
 @Entity(
-    tableName = "translated_descriptions",
+    tableName = TranslatedDescriptionEntity.TABLE_NAME,
     primaryKeys = ["subjectType", "subjectId", "languageTag"]
 )
 data class TranslatedDescriptionEntity(
@@ -23,4 +23,8 @@ data class TranslatedDescriptionEntity(
     val languageTag: String,
     val sourceHash: Int,
     val translatedText: String
-)
+) {
+    companion object {
+        const val TABLE_NAME = "translated_descriptions"
+    }
+}

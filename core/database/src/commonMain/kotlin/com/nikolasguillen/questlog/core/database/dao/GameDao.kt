@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.nikolasguillen.questlog.core.database.entity.CompanyEntity
+import com.nikolasguillen.questlog.core.database.entity.DefaultWishlistEntity
 import com.nikolasguillen.questlog.core.database.entity.EngineEntity
 import com.nikolasguillen.questlog.core.database.entity.GameArtworkEntity
 import com.nikolasguillen.questlog.core.database.entity.GameCompanyCrossRef
@@ -26,9 +27,10 @@ import kotlinx.coroutines.flow.Flow
 interface GameDao {
     @Transaction
     @Query(
-        "SELECT * FROM games " +
-                "INNER JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.listId = (SELECT listId FROM default_wishlist)"
+        "SELECT * FROM ${GameEntity.TABLE_NAME} " +
+                "INNER JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.listId = (SELECT listId FROM ${DefaultWishlistEntity.TABLE_NAME})"
     )
     fun getWishlistedGames(): Flow<List<GameWithAllDetails>>
 
@@ -42,38 +44,40 @@ interface GameDao {
      */
     @Transaction
     @Query(
-        "SELECT DISTINCT games.* FROM games " +
-                "LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.gameId IS NOT NULL " +
-                "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
+        "SELECT DISTINCT ${GameEntity.TABLE_NAME}.* FROM ${GameEntity.TABLE_NAME} " +
+                "LEFT JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.gameId IS NOT NULL " +
+                "OR ${GameEntity.TABLE_NAME}.status IS NOT NULL OR ${GameEntity.TABLE_NAME}.priority IS NOT NULL"
     )
     fun getSavedGames(): Flow<List<GameWithAllDetails>>
 
     /** One-shot mirror of [getSavedGames]'s WHERE clause, for the Radar refresh worker, which runs off a `Flow` collector. */
     @Query(
-        "SELECT DISTINCT games.id FROM games " +
-                "LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.gameId IS NOT NULL " +
-                "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
+        "SELECT DISTINCT ${GameEntity.TABLE_NAME}.id FROM ${GameEntity.TABLE_NAME} " +
+                "LEFT JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.gameId IS NOT NULL " +
+                "OR ${GameEntity.TABLE_NAME}.status IS NOT NULL OR ${GameEntity.TABLE_NAME}.priority IS NOT NULL"
     )
     suspend fun getSavedGameIds(): List<Int>
 
     @Transaction
-    @Query("SELECT * FROM games WHERE id = :id")
+    @Query("SELECT * FROM ${GameEntity.TABLE_NAME} WHERE id = :id")
     suspend fun getGameById(id: Int): GameWithAllDetails?
 
     @Transaction
-    @Query("SELECT * FROM games WHERE id = :id")
+    @Query("SELECT * FROM ${GameEntity.TABLE_NAME} WHERE id = :id")
     fun observeGameById(id: Int): Flow<GameWithAllDetails?>
 
     @Transaction
-    @Query("SELECT * FROM games WHERE lastViewedAt IS NOT NULL ORDER BY lastViewedAt DESC LIMIT 10")
+    @Query("SELECT * FROM ${GameEntity.TABLE_NAME} WHERE lastViewedAt IS NOT NULL ORDER BY lastViewedAt DESC LIMIT 10")
     fun getRecentlyViewedGames(): Flow<List<GameWithAllDetails>>
 
-    @Query("UPDATE games SET lastViewedAt = NULL WHERE id = :gameId")
+    @Query("UPDATE ${GameEntity.TABLE_NAME} SET lastViewedAt = NULL WHERE id = :gameId")
     suspend fun clearLastViewedAt(gameId: Int)
 
-    @Query("UPDATE games SET lastViewedAt = NULL")
+    @Query("UPDATE ${GameEntity.TABLE_NAME} SET lastViewedAt = NULL")
     suspend fun clearAllLastViewedAt()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -86,23 +90,30 @@ interface GameDao {
     suspend fun deleteGame(game: GameEntity)
 
     @Transaction
-    @Query("SELECT * FROM games INNER JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId WHERE game_list_cross_ref.listId = :listId")
+    @Query(
+        "SELECT * FROM ${GameEntity.TABLE_NAME} INNER JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.listId = :listId"
+    )
     fun getGamesByListId(listId: Long): Flow<List<GameWithAllDetails>>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM game_list_cross_ref WHERE gameId = :gameId AND listId = :listId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM ${GameListCrossRef.TABLE_NAME} WHERE gameId = :gameId AND listId = :listId)")
     suspend fun isGameInList(gameId: Int, listId: Long): Boolean
 
-    @Query("SELECT EXISTS(SELECT 1 FROM games WHERE id = :id)")
+    @Query("SELECT EXISTS(SELECT 1 FROM ${GameEntity.TABLE_NAME} WHERE id = :id)")
     suspend fun gameExists(id: Int): Boolean
 
     /**
      * The subquery, rather than a concrete id, is what makes this re-emit when the default moves: Room's
      * invalidation tracker watches `default_wishlist` as well as the cross-ref table.
      */
-    @Query("SELECT gameId FROM game_list_cross_ref WHERE listId = (SELECT listId FROM default_wishlist)")
+    @Query(
+        "SELECT gameId FROM ${GameListCrossRef.TABLE_NAME} WHERE listId = (SELECT listId " +
+                "FROM ${DefaultWishlistEntity.TABLE_NAME})"
+    )
     fun observeGameIdsInDefaultList(): Flow<List<Int>>
 
-    @Query("SELECT listId FROM game_list_cross_ref WHERE gameId = :gameId")
+    @Query("SELECT listId FROM ${GameListCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     fun getListIdsForGame(gameId: Int): Flow<List<Long>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -117,7 +128,7 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGamePlatformCrossRef(crossRef: GamePlatformCrossRef)
 
-    @Query("DELETE FROM game_platform_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${GamePlatformCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deletePlatformRefsByGameId(gameId: Int)
 
     /**
@@ -143,7 +154,7 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGameGenreCrossRef(crossRef: GameGenreCrossRef)
 
-    @Query("DELETE FROM game_genre_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${GameGenreCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteGenreRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -152,7 +163,7 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGameCompanyCrossRef(crossRef: GameCompanyCrossRef)
 
-    @Query("DELETE FROM game_company_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${GameCompanyCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteCompanyRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -161,19 +172,19 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGameEngineCrossRef(crossRef: GameEngineCrossRef)
 
-    @Query("DELETE FROM game_engine_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${GameEngineCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteEngineRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGameArtwork(artwork: GameArtworkEntity)
 
-    @Query("DELETE FROM game_artworks WHERE gameId = :gameId")
+    @Query("DELETE FROM ${GameArtworkEntity.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteArtworksByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRelatedGame(relatedGame: RelatedGameEntity)
 
-    @Query("DELETE FROM related_games WHERE parentId = :parentId")
+    @Query("DELETE FROM ${RelatedGameEntity.TABLE_NAME} WHERE parentId = :parentId")
     suspend fun deleteRelatedGamesByParentId(parentId: Int)
 
     @Transaction

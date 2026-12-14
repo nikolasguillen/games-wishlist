@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.nikolasguillen.questlog.core.model.GameStatus
 
-@Entity(tableName = "games")
+@Entity(tableName = GameEntity.TABLE_NAME)
 data class GameEntity(
     @PrimaryKey val id: Int,
     val name: String,
@@ -22,4 +22,8 @@ data class GameEntity(
     val url: String?,
     val lastViewedAt: Long? = null,
     val detailsFetchedAt: Long? = null
-)
+) {
+    companion object {
+        const val TABLE_NAME = "games"
+    }
+}

@@ -13,7 +13,7 @@ import androidx.room.PrimaryKey
  * whichever code path issues the delete.
  */
 @Entity(
-    tableName = "default_wishlist",
+    tableName = DefaultWishlistEntity.TABLE_NAME,
     foreignKeys = [
         ForeignKey(
             entity = ListEntity::class,
@@ -27,4 +27,8 @@ import androidx.room.PrimaryKey
 data class DefaultWishlistEntity(
     @PrimaryKey val id: Long = 0,
     val listId: Long
-)
+) {
+    companion object {
+        const val TABLE_NAME = "default_wishlist"
+    }
+}

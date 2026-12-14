@@ -8,7 +8,7 @@ import androidx.room.Entity
  * `Game` verbatim, and `developers` is what the taste profile's recommended shelves are built from.
  */
 @Entity(
-    tableName = "cached_game_company_cross_ref",
+    tableName = CachedGameCompanyCrossRef.TABLE_NAME,
     primaryKeys = ["gameId", "companyId"]
 )
 data class CachedGameCompanyCrossRef(
@@ -16,4 +16,8 @@ data class CachedGameCompanyCrossRef(
     val companyId: Int,
     val isDeveloper: Boolean,
     val isPublisher: Boolean
-)
+) {
+    companion object {
+        const val TABLE_NAME = "cached_game_company_cross_ref"
+    }
+}

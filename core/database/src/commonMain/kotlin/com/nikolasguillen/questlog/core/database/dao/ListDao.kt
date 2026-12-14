@@ -7,6 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.nikolasguillen.questlog.core.database.entity.DefaultWishlistEntity
+import com.nikolasguillen.questlog.core.database.entity.GameListCrossRef
 import com.nikolasguillen.questlog.core.database.entity.ListEntity
 import com.nikolasguillen.questlog.core.database.relation.ListWithGameCount
 import kotlinx.coroutines.flow.Flow
@@ -15,27 +17,27 @@ import kotlinx.coroutines.flow.Flow
 interface ListDao {
     @Query(
         """
-        SELECT wishlists.*, COUNT(game_list_cross_ref.gameId) AS gameCount
-        FROM wishlists
-        LEFT JOIN game_list_cross_ref ON wishlists.id = game_list_cross_ref.listId
-        GROUP BY wishlists.id
+        SELECT ${ListEntity.TABLE_NAME}.*, COUNT(${GameListCrossRef.TABLE_NAME}.gameId) AS gameCount
+        FROM ${ListEntity.TABLE_NAME}
+        LEFT JOIN ${GameListCrossRef.TABLE_NAME} ON ${ListEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.listId
+        GROUP BY ${ListEntity.TABLE_NAME}.id
         """
     )
     fun getAllLists(): Flow<List<ListWithGameCount>>
 
-    @Query("SELECT * FROM wishlists WHERE id = :listId")
+    @Query("SELECT * FROM ${ListEntity.TABLE_NAME} WHERE id = :listId")
     suspend fun getListById(listId: Long): ListEntity?
 
-    @Query("SELECT * FROM wishlists WHERE id = :listId")
+    @Query("SELECT * FROM ${ListEntity.TABLE_NAME} WHERE id = :listId")
     fun observeListById(listId: Long): Flow<ListEntity?>
 
-    @Query("SELECT listId FROM default_wishlist WHERE id = 0")
+    @Query("SELECT listId FROM ${DefaultWishlistEntity.TABLE_NAME} WHERE id = 0")
     fun observeDefaultListId(): Flow<Long>
 
-    @Query("SELECT listId FROM default_wishlist WHERE id = 0")
+    @Query("SELECT listId FROM ${DefaultWishlistEntity.TABLE_NAME} WHERE id = 0")
     suspend fun getDefaultListId(): Long
 
-    @Query("UPDATE default_wishlist SET listId = :listId WHERE id = 0")
+    @Query("UPDATE ${DefaultWishlistEntity.TABLE_NAME} SET listId = :listId WHERE id = 0")
     suspend fun setDefaultList(listId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -47,7 +49,7 @@ interface ListDao {
     @Delete
     suspend fun deleteList(list: ListEntity)
 
-    @Query("DELETE FROM game_list_cross_ref WHERE listId = :listId")
+    @Query("DELETE FROM ${GameListCrossRef.TABLE_NAME} WHERE listId = :listId")
     suspend fun deleteGameRefsForList(listId: Long)
 
     /**

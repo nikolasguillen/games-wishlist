@@ -11,11 +11,15 @@ import androidx.room.Entity
  * the primary key is the position and not the URL, which IGDB does not promise to be unique per game.
  */
 @Entity(
-    tableName = "game_artworks",
+    tableName = GameArtworkEntity.TABLE_NAME,
     primaryKeys = ["gameId", "position"]
 )
 data class GameArtworkEntity(
     val gameId: Int,
     val position: Int,
     val url: String
-)
+) {
+    companion object {
+        const val TABLE_NAME = "game_artworks"
+    }
+}

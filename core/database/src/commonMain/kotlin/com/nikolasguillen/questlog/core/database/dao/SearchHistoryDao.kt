@@ -12,7 +12,7 @@ interface SearchHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(searchHistory: SearchHistoryEntity)
 
-    @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT 10")
+    @Query("SELECT * FROM ${SearchHistoryEntity.TABLE_NAME} ORDER BY timestamp DESC LIMIT 10")
     fun getRecentSearches(): Flow<List<SearchHistoryEntity>>
 
     /**
@@ -23,7 +23,7 @@ interface SearchHistoryDao {
      */
     @Query(
         """
-        SELECT * FROM search_history
+        SELECT * FROM ${SearchHistoryEntity.TABLE_NAME}
         WHERE `query` LIKE '%' || :searchQuery || '%'
         ORDER BY (CASE WHEN `query` LIKE :searchQuery || '%' THEN 0 ELSE 1 END), timestamp DESC
         LIMIT 5
@@ -31,9 +31,9 @@ interface SearchHistoryDao {
     )
     suspend fun filterRecentSearches(searchQuery: String): List<SearchHistoryEntity>
 
-    @Query("DELETE FROM search_history WHERE `query` = :searchQuery")
+    @Query("DELETE FROM ${SearchHistoryEntity.TABLE_NAME} WHERE `query` = :searchQuery")
     suspend fun delete(searchQuery: String)
 
-    @Query("DELETE FROM search_history")
+    @Query("DELETE FROM ${SearchHistoryEntity.TABLE_NAME}")
     suspend fun deleteAll()
 }

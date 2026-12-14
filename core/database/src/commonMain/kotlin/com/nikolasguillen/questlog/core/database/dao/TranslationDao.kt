@@ -9,7 +9,7 @@ import com.nikolasguillen.questlog.core.database.entity.TranslatedDescriptionEnt
 @Dao
 interface TranslationDao {
     @Query(
-        "SELECT * FROM translated_descriptions " +
+        "SELECT * FROM ${TranslatedDescriptionEntity.TABLE_NAME} " +
             "WHERE subjectType = :subjectType AND subjectId = :subjectId AND languageTag = :languageTag"
     )
     suspend fun getTranslation(subjectType: String, subjectId: Int, languageTag: String): TranslatedDescriptionEntity?

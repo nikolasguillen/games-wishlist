@@ -16,13 +16,13 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface BackupSyncDao {
-    @Query("SELECT * FROM backup_sync_record WHERE id = 0")
+    @Query("SELECT * FROM ${BackupSyncRecordEntity.TABLE_NAME} WHERE id = 0")
     fun observeRecord(): Flow<BackupSyncRecordEntity?>
 
-    @Query("SELECT * FROM backup_sync_record WHERE id = 0")
+    @Query("SELECT * FROM ${BackupSyncRecordEntity.TABLE_NAME} WHERE id = 0")
     suspend fun getRecord(): BackupSyncRecordEntity?
 
-    @Query("SELECT EXISTS(SELECT 1 FROM backup_paired_accounts WHERE accountId = :accountId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM ${PairedAccountEntity.TABLE_NAME} WHERE accountId = :accountId)")
     suspend fun isPaired(accountId: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -31,13 +31,13 @@ interface BackupSyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPairedAccount(account: PairedAccountEntity)
 
-    @Query("DELETE FROM backup_paired_accounts WHERE accountId != :accountId")
+    @Query("DELETE FROM ${PairedAccountEntity.TABLE_NAME} WHERE accountId != :accountId")
     suspend fun deletePairedAccountsExcept(accountId: String)
 
-    @Query("DELETE FROM backup_paired_accounts WHERE accountId = :accountId")
+    @Query("DELETE FROM ${PairedAccountEntity.TABLE_NAME} WHERE accountId = :accountId")
     suspend fun deletePairedAccount(accountId: String)
 
-    @Query("DELETE FROM backup_sync_record WHERE accountId = :accountId")
+    @Query("DELETE FROM ${BackupSyncRecordEntity.TABLE_NAME} WHERE accountId = :accountId")
     suspend fun deleteRecordOf(accountId: String)
 
     /** A backup to [BackupSyncRecordEntity.accountId] succeeded: remember it, and pair the account. */

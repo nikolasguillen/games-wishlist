@@ -3,7 +3,7 @@ package com.nikolasguillen.questlog.core.database.entity
 import androidx.room.Entity
 
 @Entity(
-    tableName = "related_games",
+    tableName = RelatedGameEntity.TABLE_NAME,
     primaryKeys = ["parentId", "relatedGameId", "relationType"]
 )
 data class RelatedGameEntity(
@@ -12,4 +12,8 @@ data class RelatedGameEntity(
     val name: String,
     val coverUrl: String?,
     val relationType: String
-)
+) {
+    companion object {
+        const val TABLE_NAME = "related_games"
+    }
+}

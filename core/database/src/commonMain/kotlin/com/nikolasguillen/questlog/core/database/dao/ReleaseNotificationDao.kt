@@ -12,15 +12,15 @@ interface ReleaseNotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReleaseNotificationEntity)
 
-    @Query("DELETE FROM release_notifications WHERE gameId = :gameId")
+    @Query("DELETE FROM ${ReleaseNotificationEntity.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun delete(gameId: Int)
 
-    @Query("SELECT gameId FROM release_notifications")
+    @Query("SELECT gameId FROM ${ReleaseNotificationEntity.TABLE_NAME}")
     fun observeGameIds(): Flow<List<Int>>
 
-    @Query("SELECT * FROM release_notifications WHERE gameId = :gameId")
+    @Query("SELECT * FROM ${ReleaseNotificationEntity.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun get(gameId: Int): ReleaseNotificationEntity?
 
-    @Query("UPDATE release_notifications SET notifiedForDate = :date WHERE gameId = :gameId")
+    @Query("UPDATE ${ReleaseNotificationEntity.TABLE_NAME} SET notifiedForDate = :date WHERE gameId = :gameId")
     suspend fun markNotified(gameId: Int, date: Long)
 }

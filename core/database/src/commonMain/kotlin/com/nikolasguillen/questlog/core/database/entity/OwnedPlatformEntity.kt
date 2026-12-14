@@ -9,7 +9,11 @@ import androidx.room.PrimaryKey
  * One row per platform rather than a single multi-value column, so the table holds exactly what the
  * user chose and nothing is inferred on their behalf: an empty table means no platform filter at all.
  */
-@Entity(tableName = "owned_platforms")
+@Entity(tableName = OwnedPlatformEntity.TABLE_NAME)
 data class OwnedPlatformEntity(
     @PrimaryKey val platformId: Int
-)
+) {
+    companion object {
+        const val TABLE_NAME = "owned_platforms"
+    }
+}

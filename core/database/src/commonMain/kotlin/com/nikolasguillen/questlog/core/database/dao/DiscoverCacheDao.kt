@@ -22,20 +22,21 @@ interface DiscoverCacheDao {
 
     @Transaction
     @Query(
-        "SELECT cached_games.* FROM cached_games " +
-            "INNER JOIN discover_lane_entries ON cached_games.id = discover_lane_entries.gameId " +
-            "WHERE discover_lane_entries.lane = :lane " +
-            "ORDER BY discover_lane_entries.position"
+        "SELECT ${CachedGameEntity.TABLE_NAME}.* FROM ${CachedGameEntity.TABLE_NAME} " +
+            "INNER JOIN ${DiscoverLaneEntryEntity.TABLE_NAME} " +
+            "ON ${CachedGameEntity.TABLE_NAME}.id = ${DiscoverLaneEntryEntity.TABLE_NAME}.gameId " +
+            "WHERE ${DiscoverLaneEntryEntity.TABLE_NAME}.lane = :lane " +
+            "ORDER BY ${DiscoverLaneEntryEntity.TABLE_NAME}.position"
     )
     suspend fun getLaneGames(lane: DiscoverLane): List<CachedGameWithDetails>
 
-    @Query("SELECT fetchedAt FROM discover_lane_cache WHERE lane = :lane")
+    @Query("SELECT fetchedAt FROM ${DiscoverLaneCacheEntity.TABLE_NAME} WHERE lane = :lane")
     suspend fun getLaneFetchedAt(lane: DiscoverLane): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLaneCache(cache: DiscoverLaneCacheEntity)
 
-    @Query("DELETE FROM discover_lane_entries WHERE lane = :lane")
+    @Query("DELETE FROM ${DiscoverLaneEntryEntity.TABLE_NAME} WHERE lane = :lane")
     suspend fun deleteEntriesForLane(lane: DiscoverLane)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -58,53 +59,65 @@ interface DiscoverCacheDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGames(games: List<CachedGameEntity>)
 
-    @Query("DELETE FROM cached_game_platform_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${CachedGamePlatformCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deletePlatformRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlatformRefs(refs: List<CachedGamePlatformCrossRef>)
 
-    @Query("DELETE FROM cached_game_genre_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${CachedGameGenreCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteGenreRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGenreRefs(refs: List<CachedGameGenreCrossRef>)
 
-    @Query("DELETE FROM cached_game_company_cross_ref WHERE gameId = :gameId")
+    @Query("DELETE FROM ${CachedGameCompanyCrossRef.TABLE_NAME} WHERE gameId = :gameId")
     suspend fun deleteCompanyRefsByGameId(gameId: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCompanyRefs(refs: List<CachedGameCompanyCrossRef>)
 
     /** A game no lane references any more is dropped, along with its cross-refs -- the shared lookups are not touched. */
-    @Query("DELETE FROM cached_games WHERE id NOT IN (SELECT DISTINCT gameId FROM discover_lane_entries)")
+    @Query(
+        "DELETE FROM ${CachedGameEntity.TABLE_NAME} " +
+                "WHERE id NOT IN (SELECT DISTINCT gameId FROM ${DiscoverLaneEntryEntity.TABLE_NAME})"
+    )
     suspend fun pruneOrphanedGames()
 
-    @Query("DELETE FROM cached_game_platform_cross_ref WHERE gameId NOT IN (SELECT id FROM cached_games)")
+    @Query(
+        "DELETE FROM ${CachedGamePlatformCrossRef.TABLE_NAME} " +
+                "WHERE gameId NOT IN (SELECT id FROM ${CachedGameEntity.TABLE_NAME})"
+    )
     suspend fun pruneOrphanedPlatformRefs()
 
-    @Query("DELETE FROM cached_game_genre_cross_ref WHERE gameId NOT IN (SELECT id FROM cached_games)")
+    @Query(
+        "DELETE FROM ${CachedGameGenreCrossRef.TABLE_NAME} " +
+                "WHERE gameId NOT IN (SELECT id FROM ${CachedGameEntity.TABLE_NAME})"
+    )
     suspend fun pruneOrphanedGenreRefs()
 
-    @Query("DELETE FROM cached_game_company_cross_ref WHERE gameId NOT IN (SELECT id FROM cached_games)")
+    @Query(
+        "DELETE FROM ${CachedGameCompanyCrossRef.TABLE_NAME} " +
+                "WHERE gameId NOT IN (SELECT id FROM ${CachedGameEntity.TABLE_NAME})"
+    )
     suspend fun pruneOrphanedCompanyRefs()
 
-    @Query("DELETE FROM discover_lane_cache")
+    @Query("DELETE FROM ${DiscoverLaneCacheEntity.TABLE_NAME}")
     suspend fun clearLaneCache()
 
-    @Query("DELETE FROM discover_lane_entries")
+    @Query("DELETE FROM ${DiscoverLaneEntryEntity.TABLE_NAME}")
     suspend fun clearEntries()
 
-    @Query("DELETE FROM cached_games")
+    @Query("DELETE FROM ${CachedGameEntity.TABLE_NAME}")
     suspend fun clearGames()
 
-    @Query("DELETE FROM cached_game_platform_cross_ref")
+    @Query("DELETE FROM ${CachedGamePlatformCrossRef.TABLE_NAME}")
     suspend fun clearPlatformRefs()
 
-    @Query("DELETE FROM cached_game_genre_cross_ref")
+    @Query("DELETE FROM ${CachedGameGenreCrossRef.TABLE_NAME}")
     suspend fun clearGenreRefs()
 
-    @Query("DELETE FROM cached_game_company_cross_ref")
+    @Query("DELETE FROM ${CachedGameCompanyCrossRef.TABLE_NAME}")
     suspend fun clearCompanyRefs()
 
     /**

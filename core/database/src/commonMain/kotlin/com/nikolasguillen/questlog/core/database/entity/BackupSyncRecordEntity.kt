@@ -16,7 +16,7 @@ import androidx.room.PrimaryKey
  * @property listCount how many lists the backup holds, from the manifest.
  * @property gameCount how many saved games the backup holds, from the manifest.
  */
-@Entity(tableName = "backup_sync_record")
+@Entity(tableName = BackupSyncRecordEntity.TABLE_NAME)
 data class BackupSyncRecordEntity(
     @PrimaryKey val id: Int = 0,
     val accountId: String,
@@ -24,4 +24,8 @@ data class BackupSyncRecordEntity(
     val createdAtEpochMillis: Long,
     val listCount: Int,
     val gameCount: Int
-)
+) {
+    companion object {
+        const val TABLE_NAME = "backup_sync_record"
+    }
+}

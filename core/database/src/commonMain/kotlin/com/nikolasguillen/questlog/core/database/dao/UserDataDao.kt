@@ -9,6 +9,7 @@ import com.nikolasguillen.questlog.core.database.QuestLogDatabase
 import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.database.entity.DefaultWishlistEntity
 import com.nikolasguillen.questlog.core.database.entity.GameEngineCrossRef
+import com.nikolasguillen.questlog.core.database.entity.GameEntity
 import com.nikolasguillen.questlog.core.database.entity.GameGenreCrossRef
 import com.nikolasguillen.questlog.core.database.entity.GameListCrossRef
 import com.nikolasguillen.questlog.core.database.entity.ListEntity
@@ -52,7 +53,11 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
     fun observeUserDataInvalidations(): Flow<Unit> =
         database.invalidationTracker
             .createFlow(
-                "wishlists", "default_wishlist", "game_list_cross_ref", "owned_platforms", "games",
+                ListEntity.TABLE_NAME,
+                DefaultWishlistEntity.TABLE_NAME,
+                GameListCrossRef.TABLE_NAME,
+                OwnedPlatformEntity.TABLE_NAME,
+                GameEntity.TABLE_NAME,
                 emitInitialState = false
             )
             .map { }
@@ -128,69 +133,79 @@ abstract class UserDataDao(private val database: QuestLogDatabase) {
      */
     @Query(
         "SELECT EXISTS(" +
-                "SELECT 1 FROM games LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.gameId IS NOT NULL OR games.status IS NOT NULL OR games.priority IS NOT NULL" +
-                ") OR (SELECT COUNT(*) FROM wishlists) > 1 OR EXISTS(SELECT 1 FROM owned_platforms)"
+                "SELECT 1 FROM ${GameEntity.TABLE_NAME} LEFT JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.gameId IS NOT NULL " +
+                "OR ${GameEntity.TABLE_NAME}.status IS NOT NULL OR ${GameEntity.TABLE_NAME}.priority IS NOT NULL" +
+                ") OR (SELECT COUNT(*) FROM ${ListEntity.TABLE_NAME}) > 1 " +
+                "OR EXISTS(SELECT 1 FROM ${OwnedPlatformEntity.TABLE_NAME})"
     )
     abstract suspend fun hasUserData(): Boolean
 
-    @Query("SELECT * FROM wishlists")
+    @Query("SELECT * FROM ${ListEntity.TABLE_NAME}")
     protected abstract suspend fun readLists(): List<ListEntity>
 
-    @Query("SELECT listId FROM default_wishlist WHERE id = 0")
+    @Query("SELECT listId FROM ${DefaultWishlistEntity.TABLE_NAME} WHERE id = 0")
     protected abstract suspend fun readDefaultListId(): Long
 
-    @Query("SELECT * FROM game_list_cross_ref")
+    @Query("SELECT * FROM ${GameListCrossRef.TABLE_NAME}")
     protected abstract suspend fun readMemberships(): List<GameListCrossRef>
 
-    @Query("SELECT platformId FROM owned_platforms")
+    @Query("SELECT platformId FROM ${OwnedPlatformEntity.TABLE_NAME}")
     protected abstract suspend fun readOwnedPlatformIds(): List<Int>
 
-    @Query("SELECT * FROM platforms WHERE id IN (SELECT platformId FROM owned_platforms)")
+    @Query(
+        "SELECT * FROM ${PlatformEntity.TABLE_NAME} WHERE id IN (SELECT platformId " +
+                "FROM ${OwnedPlatformEntity.TABLE_NAME})"
+    )
     protected abstract suspend fun readOwnedPlatforms(): List<PlatformEntity>
 
     /** The same predicate as [GameDao.getSavedGames]: in some list, or with a status, or with a priority. */
     @Transaction
     @Query(
-        "SELECT DISTINCT games.* FROM games " +
-                "LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.gameId IS NOT NULL " +
-                "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
+        "SELECT DISTINCT ${GameEntity.TABLE_NAME}.* FROM ${GameEntity.TABLE_NAME} " +
+                "LEFT JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.gameId IS NOT NULL " +
+                "OR ${GameEntity.TABLE_NAME}.status IS NOT NULL OR ${GameEntity.TABLE_NAME}.priority IS NOT NULL"
     )
     protected abstract suspend fun readSavedGames(): List<GameWithAllDetails>
 
-    @Query("SELECT id, name, description, icon, coverImagePath FROM wishlists")
+    @Query("SELECT id, name, description, icon, coverImagePath FROM ${ListEntity.TABLE_NAME}")
     protected abstract suspend fun readListFingerprintRows(): List<ListFingerprintRow>
 
     /** The same predicate as [readSavedGames], reading only the user's own columns. */
     @Query(
-        "SELECT DISTINCT games.id, games.status, games.priority, games.notes FROM games " +
-                "LEFT JOIN game_list_cross_ref ON games.id = game_list_cross_ref.gameId " +
-                "WHERE game_list_cross_ref.gameId IS NOT NULL " +
-                "OR games.status IS NOT NULL OR games.priority IS NOT NULL"
+        "SELECT DISTINCT ${GameEntity.TABLE_NAME}.id, ${GameEntity.TABLE_NAME}.status, " +
+                "${GameEntity.TABLE_NAME}.priority, ${GameEntity.TABLE_NAME}.notes " +
+                "FROM ${GameEntity.TABLE_NAME} " +
+                "LEFT JOIN ${GameListCrossRef.TABLE_NAME} " +
+                "ON ${GameEntity.TABLE_NAME}.id = ${GameListCrossRef.TABLE_NAME}.gameId " +
+                "WHERE ${GameListCrossRef.TABLE_NAME}.gameId IS NOT NULL " +
+                "OR ${GameEntity.TABLE_NAME}.status IS NOT NULL OR ${GameEntity.TABLE_NAME}.priority IS NOT NULL"
     )
     protected abstract suspend fun readSavedGameFingerprintRows(): List<SavedGameFingerprintRow>
 
     /** The cover files the lists point at, so a restore can sweep the ones nothing references and, later, the replaced ones. */
-    @Query("SELECT coverImagePath FROM wishlists WHERE coverImagePath IS NOT NULL")
+    @Query("SELECT coverImagePath FROM ${ListEntity.TABLE_NAME} WHERE coverImagePath IS NOT NULL")
     abstract suspend fun readCoverPaths(): List<String>
 
-    @Query("DELETE FROM default_wishlist")
+    @Query("DELETE FROM ${DefaultWishlistEntity.TABLE_NAME}")
     protected abstract suspend fun deleteDefaultList()
 
-    @Query("DELETE FROM game_list_cross_ref")
+    @Query("DELETE FROM ${GameListCrossRef.TABLE_NAME}")
     protected abstract suspend fun deleteMemberships()
 
-    @Query("DELETE FROM wishlists")
+    @Query("DELETE FROM ${ListEntity.TABLE_NAME}")
     protected abstract suspend fun deleteLists()
 
-    @Query("DELETE FROM owned_platforms")
+    @Query("DELETE FROM ${OwnedPlatformEntity.TABLE_NAME}")
     protected abstract suspend fun deleteOwnedPlatforms()
 
-    @Query("UPDATE games SET status = NULL, priority = NULL, notes = ''")
+    @Query("UPDATE ${GameEntity.TABLE_NAME} SET status = NULL, priority = NULL, notes = ''")
     protected abstract suspend fun clearUserFieldsOnGames()
 
-    @Query("SELECT lastViewedAt FROM games WHERE id = :gameId")
+    @Query("SELECT lastViewedAt FROM ${GameEntity.TABLE_NAME} WHERE id = :gameId")
     protected abstract suspend fun readLastViewedAt(gameId: Int): Long?
 
     // The lists keep the ids they had, so the memberships and the default pointer still line up.

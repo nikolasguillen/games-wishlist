@@ -27,7 +27,12 @@ So when you change an entity:
 
 ## Naming
 
-- Entities: `<Name>Entity` with an explicit `@Entity(tableName = "snake_case")` —
+- **A table's name is written once**, as `const val TABLE_NAME = "snake_case"` in its entity's `companion object`.
+  `@Entity(tableName = <Name>.TABLE_NAME)` and every piece of SQL — `@Query`, `execSQL`, `invalidationTracker.createFlow`
+  — refer to it through that constant (`"SELECT * FROM ${ListEntity.TABLE_NAME}"`), never through a literal. Room checks
+  the names in a `@Query` at compile time, but not those in `createFlow` or `execSQL`, which fail only at runtime.
+  Column names stay literal.
+- Entities: `<Name>Entity` with an explicit snake_case table name —
   `GameEntity`("games"), `ListEntity`("wishlists"), `SearchHistoryEntity`("search_history"),
   `PlatformEntity`, `GenreEntity`, `CompanyEntity`, `EngineEntity`, `GameArtworkEntity`("game_artworks"),
   `TranslatedDescriptionEntity`("translated_descriptions") — keyed by subject type (`"game"`, `"character"`

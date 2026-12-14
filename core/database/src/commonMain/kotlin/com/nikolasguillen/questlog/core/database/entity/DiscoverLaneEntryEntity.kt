@@ -10,11 +10,15 @@ import com.nikolasguillen.questlog.core.model.DiscoverLane
  * separately, it is simply the first entry.
  */
 @Entity(
-    tableName = "discover_lane_entries",
+    tableName = DiscoverLaneEntryEntity.TABLE_NAME,
     primaryKeys = ["lane", "gameId"]
 )
 data class DiscoverLaneEntryEntity(
     val lane: DiscoverLane,
     val gameId: Int,
     val position: Int
-)
+) {
+    companion object {
+        const val TABLE_NAME = "discover_lane_entries"
+    }
+}

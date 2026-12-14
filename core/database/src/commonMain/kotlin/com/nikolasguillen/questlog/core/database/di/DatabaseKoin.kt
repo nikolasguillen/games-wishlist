@@ -6,6 +6,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.nikolasguillen.questlog.core.database.DefaultWishlistSeedProvider
 import com.nikolasguillen.questlog.core.database.QuestLogDatabase
+import com.nikolasguillen.questlog.core.database.entity.DefaultWishlistEntity
+import com.nikolasguillen.questlog.core.database.entity.ListEntity
 import com.nikolasguillen.questlog.core.database.util.Converters
 import com.nikolasguillen.questlog.core.model.WishlistIcon
 import org.koin.dsl.module
@@ -24,11 +26,12 @@ val databaseModule = module {
                     val seed = seedProvider.provide()
                     val defaultIcon = Converters().fromWishlistIcon(WishlistIcon.HEART)
                     connection.execSQL(
-                        "INSERT INTO wishlists (name, description, icon) VALUES ('${seed.name}', '${seed.description}', '$defaultIcon')"
+                        "INSERT INTO ${ListEntity.TABLE_NAME} (name, description, icon) " +
+                            "VALUES ('${seed.name}', '${seed.description}', '$defaultIcon')"
                     )
                     // The only writer of the pointer row: it has to exist before anything reads the default.
                     connection.execSQL(
-                        "INSERT INTO default_wishlist (id, listId) VALUES (0, last_insert_rowid())"
+                        "INSERT INTO ${DefaultWishlistEntity.TABLE_NAME} (id, listId) VALUES (0, last_insert_rowid())"
                     )
                 }
             })

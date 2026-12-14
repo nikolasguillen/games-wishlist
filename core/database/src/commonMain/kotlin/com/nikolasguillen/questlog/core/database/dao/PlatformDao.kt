@@ -15,7 +15,7 @@ interface PlatformDao {
      * Every platform the app has cached. The table is filled from two sides: saving a game writes the
      * platforms it runs on, and [insertPlatforms] writes IGDB's catalogue wholesale.
      */
-    @Query("SELECT * FROM platforms ORDER BY name")
+    @Query("SELECT * FROM ${PlatformEntity.TABLE_NAME} ORDER BY name")
     fun getKnownPlatforms(): Flow<List<PlatformEntity>>
 
     /**
@@ -26,16 +26,16 @@ interface PlatformDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlatforms(platforms: List<PlatformEntity>)
 
-    @Query("SELECT platformId FROM owned_platforms")
+    @Query("SELECT platformId FROM ${OwnedPlatformEntity.TABLE_NAME}")
     fun observeOwnedPlatformIds(): Flow<List<Int>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOwnedPlatform(owned: OwnedPlatformEntity)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM owned_platforms WHERE platformId = :platformId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM ${OwnedPlatformEntity.TABLE_NAME} WHERE platformId = :platformId)")
     suspend fun isOwned(platformId: Int): Boolean
 
-    @Query("DELETE FROM owned_platforms WHERE platformId = :platformId")
+    @Query("DELETE FROM ${OwnedPlatformEntity.TABLE_NAME} WHERE platformId = :platformId")
     suspend fun deleteOwnedPlatform(platformId: Int)
 
     /**

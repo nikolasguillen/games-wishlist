@@ -11,8 +11,12 @@ import androidx.room.PrimaryKey
  * one is. Stored as a date rather than a boolean so a delayed game that already fired can be re-armed once
  * it resolves to a different future date.
  */
-@Entity(tableName = "release_notifications")
+@Entity(tableName = ReleaseNotificationEntity.TABLE_NAME)
 data class ReleaseNotificationEntity(
     @PrimaryKey val gameId: Int,
     val notifiedForDate: Long? = null
-)
+) {
+    companion object {
+        const val TABLE_NAME = "release_notifications"
+    }
+}

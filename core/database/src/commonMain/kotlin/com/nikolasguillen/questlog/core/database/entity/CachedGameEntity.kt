@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
  * [GameEntity]'s user-owned columns (`notes`, `priority`, `status`, `lastViewedAt`, `detailsFetchedAt`)
  * — that omission is what keeps a lane cache from ever being mistaken for the user's own games.
  */
-@Entity(tableName = "cached_games")
+@Entity(tableName = CachedGameEntity.TABLE_NAME)
 data class CachedGameEntity(
     @PrimaryKey val id: Int,
     val name: String,
@@ -21,4 +21,8 @@ data class CachedGameEntity(
     val metacritic: Int?,
     val gameTypeId: Int,
     val url: String?
-)
+) {
+    companion object {
+        const val TABLE_NAME = "cached_games"
+    }
+}
