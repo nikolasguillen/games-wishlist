@@ -90,7 +90,7 @@ class AccountBackupViewModelTest {
     private val observeAutoBackupStateUseCase = mockk<ObserveAutoBackupStateUseCase>()
     private val setAutoBackupEnabledUseCase = mockk<SetAutoBackupEnabledUseCase>()
 
-    // Unavailable by default, as in the committed build, so the tests written before automatic backup are unaffected.
+    // Unavailable by default, so the tests written before automatic backup are unaffected.
     private val autoBackup = MutableStateFlow(
         AutoBackupState(
             available = false, enabled = false, consentAccepted = false, status = AutoBackupStatus.Inactive,
