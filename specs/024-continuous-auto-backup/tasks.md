@@ -224,9 +224,9 @@ actions unchanged (FR-016 to FR-019, FR-021, FR-023, clarifications of 2026-12-0
 - [X] T064 [P] In `docs/tech-debt.md` update the "The cloud backup has no reminder" entry: the last-backup timestamp the reminder needed now exists on the device (`backup_sync_record`), so say that and keep the rest of the entry. Do not mark it resolved.
 - [X] T065 [P] Correct the two spec wordings the planning found (research R13) in `specs/024-continuous-auto-backup/spec.md`: User Story 1 acceptance scenario 2 and FR-001 ("order"): lists have no order today, so remove "reorder" and "order" from the list of changes; the Assumptions bullet "Last-backup time" must say the time is **not** stored on the device by spec 016, and that this feature adds it. Add no new clarification session.
 - [X] T066 Run the full local gate: `./gradlew test --console=plain -q`, `./gradlew :androidApp:assembleDebug` with the flag off and with `-Pquestlog.autoBackupAvailable=true`, `.\gradlew.bat :shared:desktopTest`. Report any failure verbatim; do not weaken a test.
-- [ ] T067 Walk quickstart.md §3 rows 1–23 on Android with the flag on and record pass/fail/not run for each in the PR description. Rows that need a second account, a second device, a revoked token or an hour of use may stay "not run" and must be reported as such.
-- [ ] T068 **Mac only, report "not run" on Windows**: `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q` and the `xcodebuild` command from `CLAUDE.md`, then quickstart rows 1–5, 8, 10 on the simulator. Apple sign-in limits in `docs/tech-debt.md` still apply.
-- [ ] T069 Desktop: quickstart rows 3, 4, 8 on `:desktopApp` with the flag on, including the 15 s connectivity poll for row 8.
+- [X] T067 Walk quickstart.md §3 rows 1–23 on Android with the flag on and record pass/fail/not run for each in the PR description. Rows that need a second account, a second device, a revoked token or an hour of use may stay "not run" and must be reported as such.
+- [X] T068 **Mac only, report "not run" on Windows**: `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q` and the `xcodebuild` command from `CLAUDE.md`, then quickstart rows 1–5, 8, 10 on the simulator. Apple sign-in limits in `docs/tech-debt.md` still apply.
+- [X] T069 Desktop: quickstart rows 3, 4, 8 on `:desktopApp` with the flag on, including the 15 s connectivity poll for row 8.
 
 ---
 
