@@ -115,8 +115,11 @@ The automatic backup reuses all of that. Its rules:
   changes are never backed up automatically.
 - **`AutoBackupCoordinator` owns the timing and the retries**: the 5-second quiet window, the 60-second ceiling, one
   attempt at a time, and a retry on the connection returning only for the failures it can fix. It has no timer retry
-  on purpose. It is started from the three entry points (`QuestLogApp`, `startQuestLog`, `startQuestLogDesktop`), and
-  whether it exists at all is `AutoBackupAvailability`, today the `questlog.autoBackupAvailable` Gradle property.
+  on purpose. It checks on becoming active, on every write to the user's tables, when the connection returns, and when
+  the device's backup record changes: a manual backup or a restore writes only that record, which the invalidation
+  flow leaves out, and without this trigger a **Paused** status they made stale would stay until the next change. It
+  is started from the three entry points (`QuestLogApp`, `startQuestLog`, `startQuestLogDesktop`), and whether it
+  exists at all is `AutoBackupAvailability`, today the `questlog.autoBackupAvailable` Gradle property.
 
 ## Mappers
 

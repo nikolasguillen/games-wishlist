@@ -234,6 +234,42 @@ class AutoBackupCoordinatorTest {
         }
     }
 
+    // ---- a new backup record ----
+
+    @Test
+    fun `a manual backup that pairs the device clears the pause at once`() = runTest {
+        val repository = repository().apply {
+            pending = true
+            results += AppResult.success(AutoBackupOutcome.NotPaired)
+        }
+        val coordinator = started(repository)
+        advance(5.seconds)
+        assertEquals(AutoBackupStatus.Paused(AutoBackupPauseReason.ACCOUNT_HAS_OTHER_BACKUP), coordinator.status)
+
+        // What a manual backup leaves behind: the device's record, and nothing pending against it. No user table is
+        // written, so no invalidation arrives.
+        repository.pending = false
+        repository.lastBackup.value = FakeBackupRepository.INFO
+        runCurrent()
+
+        assertEquals(AutoBackupStatus.UpToDate, coordinator.status)
+        assertEquals(1, repository.automaticCalls)
+    }
+
+    @Test
+    fun `the record of its own backup starts no second one`() = runTest {
+        val repository = repository().apply {
+            pending = true
+            recordsBackups = true
+        }
+        val coordinator = started(repository)
+
+        advance(1.minutes)
+
+        assertEquals(1, repository.automaticCalls)
+        assertEquals(AutoBackupStatus.UpToDate, coordinator.status)
+    }
+
     // ---- bursts, the ceiling and overlapping attempts (US2) ----
 
     /** A real change: the local check will see it. */

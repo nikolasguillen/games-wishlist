@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -34,8 +35,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Backs up the user's data a few seconds after it changes, for as long as the app process lives. It is active only
  * while automatic backup is available, switched on and an account is signed in.
  *
- * Every trigger (becoming active, a write to the user's tables, the connection returning after a failure it can fix)
- * runs a cheap local check first. Only a real difference
+ * Every trigger (becoming active, a write to the user's tables, a new backup record for this device, the connection
+ * returning after a failure it can fix) runs a cheap local check first. Only a real difference
  * from the last backup opens the quiet window: it closes [AUTO_BACKUP_QUIET_WINDOW] after the last trigger, but never
  * later than [AUTO_BACKUP_MAX_WAIT] after it opened. Only then is [BackupRepository.backUpAutomatically] called, which
  * decides under its lock whether writing is safe. Attempts run one at a time: a trigger that arrives during one waits
@@ -120,6 +121,10 @@ internal class AutoBackupCoordinator(
         // Becoming active is a trigger: a change made while inactive, or before the app was closed, is still pending.
         triggers.trySend(Unit)
         launch { backupRepository.observeUserDataInvalidations().collect { triggers.trySend(Unit) } }
+        // A manual backup or a restore writes only the device's record, which the invalidations leave out on purpose.
+        // Without this, a status they made stale (Paused, after the device was paired) would stay until the next
+        // change. The current record is skipped: becoming active has already sent a trigger.
+        launch { backupRepository.observeLastBackup().drop(1).collect { triggers.trySend(Unit) } }
         launch {
             var wasOnline: Boolean? = null
             networkStatusProvider.isOnline.collect { online ->
