@@ -87,6 +87,19 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - `UserDataDao.hasUserData` counts a device with only the seeded default list as empty (see `docs/tech-debt.md`), so that device would restore automatically without being asked
   - Related: "Continuous automatic backup to Firebase on data changes" in this file
 
+### Pinch to zoom in the full-screen image viewer
+- **Added:** 2026-12-18
+- **Why:** artworks and screenshots cannot be zoomed, so there is no way to look at a detail of an image
+- **Scope:**
+  - Pinch to zoom in the full-screen viewer opened from the game detail gallery only; the hero gallery on the detail screen stays as it is
+  - The image stays zoomed when the fingers are released (no snap-back)
+  - While an image is zoomed the pager cannot change page; swiping to the next image works only at zoom level zero
+- **Where:** `core/ui/.../component/FullScreenImageViewer.kt` (`Dialog` with `ContentScale.Fit`), which draws `core/ui/.../component/ImageGalleryPager.kt` (`HorizontalPager` + `AsyncImage`, shared with `feature/game-detail/.../components/GameDetailHeroHeader.kt`); opened from `GameDetailSuccessContent.kt:111`
+- **Notes:**
+  - `ImageGalleryPager` is shared with the hero, so the zoom has to be opt-in (a parameter used only by the viewer) or live in the viewer itself
+  - Assumed, not stated: a zoomed image can be panned. Open: whether double-tap zooms in and out, and whether the zoom resets when the viewer is closed
+  - The code is in `commonMain`, so the gesture also ships on iOS and needs checking there (Mac only)
+
 ## Tech debt
 
 ## Improvements
