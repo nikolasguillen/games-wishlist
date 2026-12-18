@@ -90,8 +90,9 @@ and default, and that each option, run on its own, leaves exactly one side's dat
 6. **Given** that dialog, **When** the user dismisses it (closes it, taps outside it, or uses back), **Then** nothing is
    written on either side, the user stays signed in, the automatic backup stays paused as it is today with its reason
    shown, and the manual Restore and Back up actions work as before.
-7. **Given** a single tap anywhere on the dialog that is not one of the two options, **When** it lands, **Then** it
-   never runs either copy.
+7. **Given** that dialog, **When** the user taps an option, **Then** it is only selected and nothing runs. **When** a
+   single tap lands anywhere else in the dialog, **Then** neither copy runs. A copy runs only from the confirm button,
+   which names the selected option.
 
 ---
 
@@ -220,9 +221,9 @@ Repeat for "Align to cloud" and "Overwrite cloud" on a device with data.
   this device, with the number of saved games, lists and owned platforms on the device; "Overwrite cloud" deletes the
   backup in the account, with the number of games and lists it holds. A number that cannot be known MUST be left out
   rather than guessed.
-- **FR-012**: The dialog MUST NOT run either option except by an explicit tap on that option. Dismissing it (closing,
-  back, tapping outside) MUST write nothing, keep the user signed in, and leave the automatic backup paused with its
-  current reason.
+- **FR-012**: The dialog MUST NOT run either option except by an explicit tap on its confirm button, which names the
+  selected option. Tapping an option MUST only select it. Dismissing the dialog (closing, back, tapping outside) MUST
+  write nothing, keep the user signed in, and leave the automatic backup paused with its current reason.
 - **FR-013**: After dismissal, the dialog MUST NOT reappear by itself until the next sign-in from Account & backup. The
   manual Restore (with its existing confirmation) and Back up actions MUST keep working and, as today, either of them
   pairs the device with the account.
@@ -232,8 +233,10 @@ Repeat for "Align to cloud" and "Overwrite cloud" on a device with data.
 - **FR-014**: A successful automatic restore, "Align to cloud" or "Overwrite cloud" MUST pair the device with the
   signed-in account exactly as the manual Restore and Back up do, so the automatic backup is no longer paused for
   "account has another backup".
-- **FR-015**: The account screen MUST show the result the way the manual actions do: the backup card shows the backup
-  now in the cloud, and a message says the data was restored (with what came back) or the backup was made.
+- **FR-015**: The account screen MUST show the result: the backup card shows the backup now in the cloud, as after
+  the manual actions, and the dialog that followed the sign-in says the data was restored (with what came back) or the
+  backup was made. It is the same dialog that reports the sign-in today, so the user follows one dialog from the tap to
+  the outcome, and a failure can offer its retry there (FR-018).
 - **FR-016**: While the check, the restore or the back-up runs, the screen MUST show that it is in progress, and no
   other cloud action (sign-out, account deletion, manual Restore or Back up) MUST start until it ends.
 

@@ -100,6 +100,13 @@ Align to cloud is the spec's "first and default". A single tap anywhere in the c
 - *No preselection, confirm hidden until a pick*: safer still, but contradicts "default option". It can be adopted
   later with no change outside the dialog.
 
+**Why only Overwrite cloud is drawn in the error colour** (FR-010), although both options delete something:
+- **Overwrite cloud** deletes the one copy that other devices and a reinstall depend on.
+- **Align to cloud** deletes only what is on this device, and its consequence still names it, with the counts
+  ("Deletes from this device: …").
+- **Colouring both** would make the two options look equally dangerous, and the default would lose the emphasis
+  FR-010 asks for.
+
 There is no radio component in `:core:ui`; a small `BackupChoiceOption` composable is added to
 `feature/settings/components/` (it is used by this dialog only, so it stays in the feature).
 

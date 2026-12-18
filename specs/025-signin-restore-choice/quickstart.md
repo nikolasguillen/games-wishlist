@@ -59,7 +59,7 @@ which prove the new use case is bound.
 
 | # | Setup | Steps | Expected |
 |---|---|---|---|
-| 1 | Clean device | Settings → Account & backup → sign in with **A** | Dialog goes from "Signing in" to "Restoring your backup", then says "Your backup is back on this device: 30 games in 4 lists". No question asked. Lists and platforms are on the device. Card shows A's backup. Automatic status: **Up to date** (US1, SC-001) |
+| 1 | Clean device | Settings → Account & backup → sign in with **A** | Dialog goes from "Signing in" to "Restoring your backup", then says "Your backup is back on this device: 30 games in 4 lists". No question asked. Lists and platforms are on the device. Card shows A's backup. Automatic status: **Up to date** (US1, SC-001). **Timing (SC-007)**: time from the tap on the account in the provider's sheet to the result, then time a manual Restore of the same backup from Account & backup on the same device and network. The first should not exceed the second by more than the sign-in itself, about a second or two |
 | 2 | Clean device | Sign in with **B** | "You are signed in." Nothing restored. Automatic backup behaves as today (US3-1) |
 | 3 | After row 1 | Sign out, sign in with **A** again | "You are signed in." No dialog, no restore (US3-2, SC-005) |
 | 4 | After row 3 | Delete every list but the default and every game, sign out, sign in with **A** | No dialog, no restore: the device is paired (edge case) |

@@ -88,7 +88,7 @@ calls the use case yet.
   - **Errors**: wrap the whole body in `try { … } catch (e: Exception) { AppResult.failure(e.toRepositoryError()) }`,
     as the other members do; `toRepositoryError()` rethrows `CancellationException`.
   - **Writes nothing**, and never touches `deletingAccountIds`.
-- [ ] T006 [P] Add `compareWithCloud()` to `DATA_TEST/backup/FakeBackupRepository.kt`, returning a settable `var comparison: AppResult<BackupComparison>` that defaults to `AppResult.success(BackupComparison(cloud = null, pairedWithAccount = false, local = LocalDataSummary(0, 1, 0, hasUserData = false)))`. It is needed only so the fake still implements the interface (depends on T004).
+- [ ] T006 Add `compareWithCloud()` to `DATA_TEST/backup/FakeBackupRepository.kt`, returning a settable `var comparison: AppResult<BackupComparison>` that defaults to `AppResult.success(BackupComparison(cloud = null, pairedWithAccount = false, local = LocalDataSummary(0, 1, 0, hasUserData = false)))`. It is needed only so the fake still implements the interface (depends on T004).
 - [ ] T007 Add `compareWithCloud()` cases to `DATA_TEST/repository/BackupRepositoryImplTest.kt`, using its existing fixtures (`FakeCloudAuth`, `FakeCloudBackupStore`, `FakeBackupSyncDao`, mocked `UserDataDao`, `givenDeviceData`, `givenExistingBackup`). Stub `readUserDataFingerprintRows()` with known sizes. Cases (depends on T005):
   - **Signed out** → `NotSignedIn`, with no store call.
   - **Offline** (the store throws its connectivity exception) → `NoNetwork`, and neither `isPaired` nor
@@ -109,7 +109,7 @@ calls the use case yet.
     `RestoreWithoutAsking(cloud)`; otherwise `AskUser(local, cloud)`.
   - KDoc: why a paired device is never asked (the "last backup wins" rule of specs 016 and 024), and that this is only
     for a sign-in from Account & backup (FR-002).
-- [ ] T009 [P] Create `core/domain/src/androidHostTest/kotlin/com/nikolasguillen/questlog/core/domain/usecase/backup/DecideSignInBackupUseCaseTest.kt` (JUnit4 + MockK + `runTest`; KDoc header saying what it covers). Mock `BackupRepository`. Cases (depends on T008):
+- [ ] T009 Create `core/domain/src/androidHostTest/kotlin/com/nikolasguillen/questlog/core/domain/usecase/backup/DecideSignInBackupUseCaseTest.kt` (JUnit4 + MockK + `runTest`; KDoc header saying what it covers). Mock `BackupRepository`. Cases (depends on T008):
   - no backup → `NothingToDo`, for data/no-data and paired/unpaired;
   - backup and paired → `NothingToDo`, with and without data;
   - backup, unpaired, no data → `RestoreWithoutAsking` carrying the cloud info;
@@ -254,7 +254,7 @@ backup's status clears at once (FR-006 to FR-015; research R5, R6, R8).
     - No platform count for the cloud side: it is not known (FR-011).
   - `internal fun BackupInfo.toOverwrittenUiText(): UiText`: games and lists plurals.
   - `internal fun RepositoryError.toBackUpFailedUiText(): UiText`.
-- [ ] T024 [P] [US2] Create `SETTINGS_TEST/mapper/AccountBackupUiMapperTest.kt` (JUnit4; KDoc header). The module has no mapper test yet. Cases (depends on T023):
+- [ ] T024 [US2] Create `SETTINGS_TEST/mapper/AccountBackupUiMapperTest.kt` (JUnit4; KDoc header). The module has no mapper test yet. Cases (depends on T023):
   - `toBackupChoiceUiModel()`: the align consequence is `account_backup_choice_align_consequence` with the local
     games, lists and owned-platforms `PluralResource`s (resource, quantity, argument). The overwrite consequence carries
     the cloud games and lists plurals and `DateUtils.formatDateTime(cloud.createdAt)`, and no platform argument.
@@ -314,6 +314,8 @@ backup's status clears at once (FR-006 to FR-015; research R5, R6, R8).
     `AccountChange(BACK_UP)`, then shows `toOverwrittenUiText()`; the card updates.
   - Each copy's failure → its failure text, with the account still set.
   - `DismissDialog` on the choice → `dialog == null`; neither use case is called.
+  - After that dismissal, the account flow emits the same account again (for example with one more provider) →
+    the dialog stays closed and `decideSignInBackupUseCase` is not called again (FR-013).
   - `ConfirmBackupSide` while another operation runs → ignored.
 
 **Checkpoint**: `./gradlew :core:data:testAndroidHostTest :feature:settings:testAndroidHostTest --console=plain -q`,
@@ -386,7 +388,10 @@ offers a Retry of that step. Close leaves the device unpaired, and the automatic
 - [ ] T038 [P] In `feature/CLAUDE.md`, "Dialogs" bullet: the `AccountBackupDialog.AccountChange` example now also covers the restore or back-up that follows a sign-in, with a Retry when it fails.
 - [ ] T039 [P] In `docs/backlog.md`, delete the whole "Restore the backup automatically on sign-in" entry (instructions, not a changelog: delete, do not annotate).
 - [ ] T040 Run the full verification and fix anything red: `./gradlew test`, `./gradlew :shared:desktopTest --console=plain -q`, `./gradlew :androidApp:assembleDebug`. Report each command's result.
-- [ ] T041 Run quickstart §3 rows 1–16 on Android and record each row's result in `specs/025-signin-restore-choice/quickstart.md` (a short "Results" table under §3, with the date).
+- [ ] T041 Run quickstart §3 rows 1–16 on Android, in the order the quickstart gives (row 9 last), and record each row's result in `specs/025-signin-restore-choice/quickstart.md`: a short "Results" table under §3, with the date. Record two items the code cannot prove:
+  - **SC-007**: row 1's timing note.
+  - **SC-006**: the walkthrough with at least 5 people. Record it as **not run** unless the owner runs it; it is an
+    outcome measure, not a build task.
 - [ ] T042 On a Mac: `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -q` and the `xcodebuild` command from quickstart §2, then the iOS rows that can run. Sign in with Apple cannot run in the Simulator (`docs/tech-debt.md`). Record every iOS row, and the desktop rows, as run or **not run**, never assumed.
 
 ---
@@ -409,11 +414,12 @@ Model and strings, then mappers, then composables, then ViewModel, then tests. T
 
 ### Parallel opportunities
 
-- **Phase 2**: T001 first; then T002 and T003 in parallel. After T004, T005 and T006 run in parallel, and T009 can be
-  written alongside T008.
+- **Phase 2**: T001 first; then T002 and T003 in parallel. After T004, T005 and T006 can run side by side (different
+  files). T009 follows T008.
 - **US1**: T010 in parallel with the Phase 2 tail.
 - **US2**:
   - T016–T017 in parallel with the whole UI track.
+  - T024 follows T023.
   - T018, T019, T022 and T025 in parallel, all different files.
   - T026 waits for T020, T022 and T025.
 - **US4**: T030 in parallel with T031 and T032.

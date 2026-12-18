@@ -58,7 +58,7 @@ manifest read and one light local read, under the lock, before the restore.
 - No `android.*` or `java.*` in `commonMain`.
 - The welcome flow (spec 023) is untouched.
 
-**Scale/Scope**: about 7 new Kotlin files (one type per file) and about 14 changed files, plus about 18 strings.
+**Scale/Scope**: about 7 new Kotlin files (one type per file), 2 new test files and about 14 changed files, plus about 18 strings.
 
 No unknowns remain: [research.md](research.md) R1–R12 settle every open point.
 
@@ -127,7 +127,9 @@ feature/settings/src/commonMain/.../feature/settings/
           (+ SelectBackupSide, ConfirmBackupSide, RetrySignInFollowUp), BackupSide.kt (new),
           BackupChoiceUiModel.kt (new)
   composeResources/values/strings.xml            + about 18 strings (contracts §6)
-feature/settings/src/androidHostTest/.../AccountBackupViewModelTest.kt   extended
+feature/settings/src/androidHostTest/.../
+  AccountBackupViewModelTest.kt                  extended
+  mapper/AccountBackupUiMapperTest.kt            new (the module's first mapper test)
 
 docs and instructions
   core/data/CLAUDE.md                            Backup: compareWithCloud is read-only under the lock; the
@@ -144,6 +146,9 @@ docs and instructions
 - `:feature:settings`: the dialogs.
 
 ## Implementation order
+
+`tasks.md` replaces this layer-by-layer order with a story-by-story one (US1 → US3 → US2 → US4), so each checkpoint
+is a working increment. The steps below still describe what each layer needs.
 
 Each step leaves Android building and `./gradlew test` green. No step exposes half a feature: the sign-in follow-up
 is wired in only at step 4.
@@ -191,6 +196,10 @@ is wired in only at step 4.
 - Active and **Up to date**; the coordinator's own back-up writes a record → exactly one attempt in total, with no
   follow-up upload.
 
+### `AccountBackupUiMapperTest` (new)
+- The choice's consequence texts carry the right resources, quantities and date, and no cloud platform count.
+- The restored and overwritten results carry the games then the lists plurals.
+
 ### `AccountBackupViewModelTest` (extended; the use cases mocked)
 - **Sign-in leads to the decision**:
   - `NothingToDo` → `AccountChange(SIGN_IN, signed-in message)`; no restore or back-up call.
@@ -217,7 +226,8 @@ is wired in only at step 4.
 
 ## Decisions for the owner
 
-Not blocking; each has a recommendation already applied in the design:
+Settled: the spec now states decisions 1 and 2 (FR-012, FR-015) after `/speckit-analyze` on 2026-12-18. Decision
+3 stands as planned.
 
 1. **Choice dialog interaction** (R5): two selectable options with Align to cloud preselected and a confirm button
    that names the selected action, versus two direct action buttons, or no preselection. Recommended and planned:
