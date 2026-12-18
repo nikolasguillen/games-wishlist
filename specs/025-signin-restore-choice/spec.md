@@ -177,8 +177,11 @@ Repeat for "Align to cloud" and "Overwrite cloud" on a device with data.
 - **Second sign-in method linked to the same account**: linking a method is not a sign-in to a new account and asks
   nothing.
 - **Sign-in cancelled by the user**: as today, nothing is shown and nothing happens.
-- **Session expires between sign-in and the choice**: the choice fails like any other failure (the user is told they
-  need to sign in again) and nothing is written.
+- **Session expires between sign-in and the choice**: nothing is written, and the screen returns to its signed-out
+  state with the sign-in button.
+  - **While the choice dialog is open**: the dialog closes with it.
+  - **During a step**: the step fails, and its message says to sign in again. No retry is offered, because only a new
+    sign-in can fix it.
 
 ## Requirements *(mandatory)*
 

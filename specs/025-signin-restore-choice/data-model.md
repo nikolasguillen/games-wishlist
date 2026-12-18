@@ -66,7 +66,8 @@ and the buttons are fixed strings, resolved in the composable.
   BackupSide.ALIGN_TO_CLOUD)`.
 - **Changed**: `AccountChange(operation, outcome: UiText? = null, canRetry: Boolean = false)`.
   - `operation` can now also be `RESTORE` or `BACK_UP`, for the follow-up of a sign-in.
-  - `canRetry` only means something once `outcome` is set.
+  - `canRetry` only means something once `outcome` is set. It is `false` for `NotSignedIn`, because only a new
+    sign-in fixes that (research R7).
 
 ### `AccountBackupUiEvent` (existing; three new cases)
 

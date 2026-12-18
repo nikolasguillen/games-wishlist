@@ -341,6 +341,10 @@ offers a Retry of that step. Close leaves the device unpaired, and the automatic
     - The check failure in `followUpSignIn()` → `AccountChange(SIGN_IN, error.toCheckFailedUiText(), canRetry =
       true)`.
     - The failures in `restoreAfterSignIn()` and `overwriteCloud()` set `canRetry = true`.
+    - **Except `RepositoryError.NotSignedIn`**, in all three places: `canRetry = false`, so the dialog shows only
+      "Close". Only a new sign-in fixes an expired session, so a retry would fail forever. The dialog also outlives the
+      account going null (see `onAccountChanged`), so it would otherwise offer Retry on a signed-out screen. Put the
+      rule in one private helper, e.g. `RepositoryError.isRetryable()`, with a comment saying why.
   - **`RetrySignInFollowUp`**: proceed only if the dialog is an `AccountChange` with `canRetry` and a non-null
     `outcome`, and no operation runs. Then:
     - `SIGN_IN` → `launchOperation(SIGN_IN, AccountChange(SIGN_IN)) { followUpSignIn() }`.
@@ -354,6 +358,10 @@ offers a Retry of that step. Close leaves the device unpaired, and the automatic
     - Decision `Failure(NoNetwork)` → `AccountChange(SIGN_IN, toCheckFailedUiText(), canRetry = true)`, with the
       account still set and no restore or back-up call.
     - Restore and back-up failures carry `canRetry = true`.
+    - `NotSignedIn` at each of the three steps (check, restore, back-up) → `canRetry == false`. A
+      `RetrySignInFollowUp` on that dialog is ignored, with no further use case call.
+    - The session ends while `ChooseBackupSide` is open (the account flow emits `null`) → `dialog == null`, and neither
+      `restoreBackupUseCase` nor `backUpUseCase` is called.
   - **Retry**:
     - After a check failure → `decideSignInBackupUseCase` is called a second time and `signInUseCase` only once.
     - After a restore failure → `restoreBackupUseCase` is called again, and the decision is not re-read.

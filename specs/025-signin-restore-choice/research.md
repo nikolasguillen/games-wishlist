@@ -135,6 +135,15 @@ a dialog, and FR-018 asks for a retry the user can find.
 
 **Close** leaves the device unpaired; the automatic backup stays paused as today (FR-020).
 
+**`NotSignedIn` is never retryable**:
+- **Retrying cannot work.** An expired session is fixed only by a new sign-in, so a retry would fail forever.
+- **The screen would contradict itself.** `onAccountChanged` keeps an `AccountChange` dialog open after the account
+  goes null, so the reported result survives a sign-out. A Retry left on that dialog would sit over a signed-out
+  screen.
+
+That failure therefore shows only **Close**. The open choice dialog is different: it is not an `AccountChange`, so it
+closes when the account goes null, and the sign-in button explains the rest.
+
 **Rationale**: the dialog is modal, so the device's data cannot change between a failed copy and its retry. Running
 the decision again would re-ask a choice the user already made. A failed check has nothing to keep, so it starts over.
 
