@@ -75,6 +75,10 @@
         <item quantity="one">%1$d game</item>
         <item quantity="other">%1$d games</item>
     </plurals>
+    <plurals name="account_backup_summary_platforms">
+        <item quantity="one">%1$d owned platform</item>
+        <item quantity="other">%1$d owned platforms</item>
+    </plurals>
     <string name="account_backup_no_backup">No backup yet</string>
     <string name="account_backup_unreachable">Your backup can't be reached right now.</string>
     <string name="account_backup_back_up_now">Back up now</string>
@@ -91,6 +95,23 @@
     <string name="account_backup_signing_in_title">Signing in</string>
     <string name="account_backup_signing_in_message">Signing you in…</string>
     <string name="account_backup_signed_in_message">You are signed in.</string>
+    <string name="account_backup_restoring_title">Restoring your backup</string>
+    <string name="account_backup_restored_message">Your backup is back on this device: %1$s in %2$s.</string>
+    <string name="account_backup_restore_failed_message">Your backup couldn't be restored. Nothing on this device was changed. %1$s</string>
+    <string name="account_backup_backing_up_title">Backing up</string>
+    <string name="account_backup_overwritten_message">This device's data is now your backup: %1$s in %2$s.</string>
+    <string name="account_backup_back_up_failed_message">This device couldn't be backed up. Your backup in the cloud wasn't changed. %1$s</string>
+    <string name="account_backup_choice_title">This account already has a backup</string>
+    <string name="account_backup_choice_message">This device and your account both have lists and games. Only one of them can be kept: they are not combined.</string>
+    <string name="account_backup_choice_align">Align to cloud</string>
+    <string name="account_backup_choice_align_description">Put your backup on this device.</string>
+    <string name="account_backup_choice_align_consequence">Deletes from this device: %1$s, %2$s and %3$s.</string>
+    <string name="account_backup_choice_overwrite">Overwrite cloud</string>
+    <string name="account_backup_choice_overwrite_description">Save this device's data as your backup.</string>
+    <string name="account_backup_choice_overwrite_consequence">Deletes from your account: the backup of %1$s and %2$s made on %3$s.</string>
+    <string name="account_backup_choice_later">Decide later</string>
+    <string name="account_backup_check_failed_message">You are signed in, but your backup couldn't be checked. %1$s</string>
+    <string name="account_backup_close">Close</string>
     <string name="account_backup_signing_out_title">Signing out</string>
     <string name="account_backup_signing_out_message">Signing you out…</string>
     <string name="account_backup_signed_out_message">You are signed out.</string>

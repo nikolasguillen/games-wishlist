@@ -71,22 +71,6 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - Both iOS and Android must respect the same tier (shared feature list)
   - the automatic backup reads `AutoBackupAvailability`; rebind it when this lands
 
-### Restore the backup automatically on sign-in
-- **Added:** 2026-12-04
-- **Why:** signing in should bring the account's data back without the user having to find "Restore" in Settings
-- **Scope:**
-  - Signing in from Settings → Account & backup restores the backup automatically when the device has no user data
-  - When the device already has data, signing in offers two options:
-    - align to cloud (restore cloud backup, discard local data)
-    - overwrite cloud (push local data to cloud, discard cloud data)
-  - The first-launch sign-in page (spec 023) is left out: a new install has no saved data, so it keeps restoring without asking
-  - Default option to show first: align to cloud (safer, doesn't lose cloud data)
-- **Where:** `feature/settings/.../AccountBackupViewModel.kt` (`signIn()` only reports "signed in"; `restore()` asks for confirmation when `hasLocalUserDataUseCase()` is true); `core/domain/.../usecase/backup/RestoreBackupUseCase.kt`; `core/data/.../repository/BackupRepositoryImpl.kt`; `core/database/.../dao/UserDataDao.kt` (`replaceUserData`, one transaction)
-- **Notes:**
-  - No merge: each option is a one-way copy, local ↔ cloud, to avoid complexity
-  - `UserDataDao.hasUserData` counts a device with only the seeded default list as empty (see `docs/tech-debt.md`), so that device would restore automatically without being asked
-  - Related: "Continuous automatic backup to Firebase on data changes" in this file
-
 ## Tech debt
 
 ## Improvements

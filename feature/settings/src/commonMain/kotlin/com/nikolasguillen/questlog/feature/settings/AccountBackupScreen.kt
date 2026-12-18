@@ -166,6 +166,7 @@ internal fun AccountBackupContent(
     state.dialog?.let { dialog ->
         AccountBackupDialogs(
             dialog = dialog,
+            onSelectBackupSide = { onEvent(AccountBackupUiEvent.SelectBackupSide(it)) },
             onConfirm = {
                 when (dialog) {
                     AccountBackupDialog.ConfirmEmptyBackup -> onEvent(AccountBackupUiEvent.ConfirmEmptyBackup)
@@ -173,7 +174,14 @@ internal fun AccountBackupContent(
                     AccountBackupDialog.ConfirmSignOut -> onEvent(AccountBackupUiEvent.ConfirmSignOut)
                     AccountBackupDialog.ConfirmDeleteAccount -> onEvent(AccountBackupUiEvent.ConfirmDeleteAccount)
                     AccountBackupDialog.ConfirmAutoBackup -> onEvent(AccountBackupUiEvent.ConfirmAutoBackup)
-                    is AccountBackupDialog.AccountChange -> onEvent(AccountBackupUiEvent.DismissDialog)
+                    is AccountBackupDialog.ChooseBackupSide -> onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+                    is AccountBackupDialog.AccountChange -> onEvent(
+                        if (dialog.canRetry && dialog.outcome != null) {
+                            AccountBackupUiEvent.RetrySignInFollowUp
+                        } else {
+                            AccountBackupUiEvent.DismissDialog
+                        }
+                    )
                 }
             },
             onDismiss = { onEvent(AccountBackupUiEvent.DismissDialog) }

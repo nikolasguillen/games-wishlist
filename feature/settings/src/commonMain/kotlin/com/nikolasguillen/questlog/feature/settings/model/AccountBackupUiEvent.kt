@@ -22,4 +22,13 @@ internal sealed interface AccountBackupUiEvent {
     /** The automatic backup switch was flipped. Turning it on the first time asks first: see [ConfirmAutoBackup]. */
     data class SetAutoBackupEnabled(val enabled: Boolean) : AccountBackupUiEvent
     data object ConfirmAutoBackup : AccountBackupUiEvent
+
+    /** Selects an option of the choice a sign-in asks for. Writes nothing. */
+    data class SelectBackupSide(val side: BackupSide) : AccountBackupUiEvent
+
+    /** Runs the selected option of the choice: a restore or a backup. */
+    data object ConfirmBackupSide : AccountBackupUiEvent
+
+    /** Runs again the step after a sign-in that failed, the one the dialog's operation names. Never the sign-in itself. */
+    data object RetrySignInFollowUp : AccountBackupUiEvent
 }

@@ -6,6 +6,7 @@ import com.nikolasguillen.questlog.core.domain.usecase.account.ObserveAccountUse
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignInUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignOutUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.DecideSignInBackupUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.ObserveAutoBackupStateUseCase
@@ -18,13 +19,22 @@ import com.nikolasguillen.questlog.core.model.AutoBackupPauseReason
 import com.nikolasguillen.questlog.core.model.AutoBackupState
 import com.nikolasguillen.questlog.core.model.AutoBackupStatus
 import com.nikolasguillen.questlog.core.model.BackupInfo
+import com.nikolasguillen.questlog.core.model.LocalDataSummary
 import com.nikolasguillen.questlog.core.model.RepositoryError
+import com.nikolasguillen.questlog.core.model.SignInBackupDecision
 import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupDialog
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEffect
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEvent
 import com.nikolasguillen.questlog.feature.settings.model.AutoBackupUiModel
+import com.nikolasguillen.questlog.feature.settings.model.BackupSide
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
+import com.nikolasguillen.questlog.feature.settings.mapper.toBackUpFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toBackupChoiceUiModel
+import com.nikolasguillen.questlog.feature.settings.mapper.toCheckFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toOverwrittenUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toRestoreFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toRestoredUiText
 import com.nikolasguillen.questlog.feature.settings.mapper.toUiModel
 import com.nikolasguillen.questlog.feature.settings.model.CloudOperation
 import com.nikolasguillen.questlog.feature.settings.resources.Res
@@ -48,6 +58,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -70,7 +81,8 @@ import kotlin.time.Instant
  * Covers the Account & backup screen's state machine: signed out and signed in, the backup status that follows a
  * sign-in, a closed sign-in sheet saying nothing while any other failure says its cause, the empty-device
  * confirmation before a backup, and the one-operation-at-a-time rule, including that the busy flag is cleared after a
- * success, a failure and a cancellation.
+ * success, a failure and a cancellation. Also what a sign-in made on this screen does next with the account's backup:
+ * the decision is mocked, and nothing but that sign-in asks for it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountBackupViewModelTest {
@@ -89,6 +101,7 @@ class AccountBackupViewModelTest {
     private val deleteAccountUseCase = mockk<DeleteAccountUseCase>()
     private val observeAutoBackupStateUseCase = mockk<ObserveAutoBackupStateUseCase>()
     private val setAutoBackupEnabledUseCase = mockk<SetAutoBackupEnabledUseCase>()
+    private val decideSignInBackupUseCase = mockk<DecideSignInBackupUseCase>()
 
     // Unavailable by default, so the tests written before automatic backup are unaffected.
     private val autoBackup = MutableStateFlow(
@@ -110,6 +123,8 @@ class AccountBackupViewModelTest {
         coEvery { hasLocalUserDataUseCase() } returns true
         every { observeAutoBackupStateUseCase() } returns autoBackup
         coEvery { setAutoBackupEnabledUseCase(any()) } just runs
+        // Nothing to do after a sign-in, so the tests written before the follow-up keep their meaning.
+        coEvery { decideSignInBackupUseCase() } returns AppResult.success(SignInBackupDecision.NothingToDo)
     }
 
     @After
@@ -120,7 +135,7 @@ class AccountBackupViewModelTest {
     private fun viewModel() = AccountBackupViewModel(
         observeAccountUseCase, signInUseCase, getSignInProviderUseCase, getBackupInfoUseCase, backUpUseCase, restoreBackupUseCase,
         hasLocalUserDataUseCase, signOutUseCase, deleteAccountUseCase, observeAutoBackupStateUseCase,
-        setAutoBackupEnabledUseCase
+        setAutoBackupEnabledUseCase, decideSignInBackupUseCase
     )
 
     private fun kotlinx.coroutines.test.TestScope.collectEffects(viewModel: AccountBackupViewModel): List<AccountBackupUiEffect> {
@@ -1007,5 +1022,568 @@ class AccountBackupViewModelTest {
         coVerify(exactly = 1) { restoreBackupUseCase() }
         assertEquals(info.toUiModel(), viewModel.uiState.value.backup)
         assertNull(viewModel.uiState.value.runningOperation)
+    }
+
+    // ---- the backup after a sign-in ----
+
+    /** The provider's sheet picks [signedIn]: the dialog opens, then the account arrives. */
+    private fun givenSignInSucceeds() {
+        coEvery { signInUseCase(any()) } coAnswers {
+            firstArg<() -> Unit>().invoke()
+            account.value = signedIn
+            AppResult.success(signedIn)
+        }
+    }
+
+    private fun givenDecision(decision: SignInBackupDecision) {
+        coEvery { decideSignInBackupUseCase() } returns AppResult.success(decision)
+    }
+
+    /** Every dialog the screen shows, in order, so a test can tell one that only flashed by. */
+    private fun kotlinx.coroutines.test.TestScope.collectDialogs(
+        viewModel: AccountBackupViewModel
+    ): List<AccountBackupDialog?> {
+        val dialogs = mutableListOf<AccountBackupDialog?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { dialogs += it.dialog }
+        }
+        return dialogs
+    }
+
+    @Test
+    fun `signing in on an empty device restores the backup without asking`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        coEvery { restoreBackupUseCase() } returns AppResult.success(info)
+        val viewModel = viewModel()
+        val dialogs = collectDialogs(viewModel)
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { hasLocalUserDataUseCase() }
+        assertTrue(dialogs.none { it == AccountBackupDialog.ConfirmRestore })
+        assertTrue(AccountBackupDialog.AccountChange(CloudOperation.RESTORE) in dialogs)
+    }
+
+    @Test
+    fun `while the restore after a sign-in runs, the dialog shows it and no other action starts`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        val gate = CompletableDeferred<Unit>()
+        coEvery { restoreBackupUseCase() } coAnswers {
+            gate.await()
+            AppResult.success(info)
+        }
+        coEvery { backUpUseCase() } returns AppResult.success(info)
+        val viewModel = viewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        assertEquals(AccountBackupDialog.AccountChange(CloudOperation.RESTORE), viewModel.uiState.value.dialog)
+        assertNotNull(viewModel.uiState.value.runningOperation)
+
+        viewModel.onEvent(AccountBackupUiEvent.BackUp)
+        viewModel.onEvent(AccountBackupUiEvent.SignOut)
+        viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { backUpUseCase() }
+        coVerify(exactly = 0) { signOutUseCase() }
+        assertEquals(AccountBackupDialog.AccountChange(CloudOperation.RESTORE), viewModel.uiState.value.dialog)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.runningOperation)
+    }
+
+    @Test
+    fun `a restore after a sign-in says what came back and shows it on the card`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        // Slower than the card's own first read, which finds no backup: only the restore can put it on the card.
+        coEvery { restoreBackupUseCase() } coAnswers {
+            delay(1_000)
+            AppResult.success(info)
+        }
+        val viewModel = viewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AccountBackupDialog.AccountChange(CloudOperation.RESTORE, info.toRestoredUiText()), state.dialog)
+        assertEquals(info.toUiModel(), state.backup)
+        assertNull(state.runningOperation)
+        assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun `a failed restore after a sign-in says nothing changed and keeps the account`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.BackupFromNewerVersion)
+        val viewModel = viewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.RESTORE,
+                RepositoryError.BackupFromNewerVersion.toRestoreFailedUiText(),
+                canRetry = true
+            ),
+            state.dialog
+        )
+        assertEquals("ada@example.com", state.account?.email)
+        assertNull(state.runningOperation)
+    }
+
+    @Test
+    fun `a sign-in with nothing to do ends signed in and touches neither side`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.NothingToDo)
+        val viewModel = viewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.SIGN_IN,
+                UiText.StringResource(Res.string.account_backup_signed_in_message)
+            ),
+            viewModel.uiState.value.dialog
+        )
+        coVerify(exactly = 1) { decideSignInBackupUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `an account that arrives without a sign-in here is never followed up`() = runTest(testDispatcher) {
+        // Already signed in when the screen opens.
+        account.value = signedIn
+        viewModel()
+        advanceUntilIdle()
+
+        // Signed in elsewhere, or a second method linked: the account is emitted again.
+        account.value = signedIn.copy(providers = setOf(AuthProvider.GOOGLE, AuthProvider.APPLE))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { decideSignInBackupUseCase() }
+    }
+
+    @Test
+    fun `a failed or cancelled sign-in is never followed up`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        listOf(RepositoryError.AccountExistsWithOtherMethod, RepositoryError.SignInCancelled).forEach { error ->
+            coEvery { signInUseCase(any()) } returns AppResult.failure(error)
+            viewModel.onEvent(AccountBackupUiEvent.SignIn)
+            advanceUntilIdle()
+            viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        }
+
+        coVerify(exactly = 2) { signInUseCase(any()) }
+        coVerify(exactly = 0) { decideSignInBackupUseCase() }
+    }
+
+    @Test
+    fun `deleting the account or signing out is never followed up`() = runTest(testDispatcher) {
+        coEvery { deleteAccountUseCase(any()) } coAnswers {
+            account.value = null
+            AppResult.success(Unit)
+        }
+        coEvery { signOutUseCase() } coAnswers {
+            account.value = null
+            AppResult.success(Unit)
+        }
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmDeleteAccount)
+        advanceUntilIdle()
+        viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        account.value = signedIn
+        advanceUntilIdle()
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmSignOut)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { deleteAccountUseCase(any()) }
+        coVerify(exactly = 1) { signOutUseCase() }
+        coVerify(exactly = 0) { decideSignInBackupUseCase() }
+    }
+
+    // ---- the choice when both sides hold data ----
+
+    private val askUser = SignInBackupDecision.AskUser(
+        local = LocalDataSummary(gameCount = 12, listCount = 3, ownedPlatformCount = 2, hasUserData = true),
+        cloud = info
+    )
+
+    private val choiceDialog = AccountBackupDialog.ChooseBackupSide(askUser.toBackupChoiceUiModel())
+
+    /** Signed in from this screen on a device with data, with the choice open. */
+    private fun kotlinx.coroutines.test.TestScope.viewModelWithChoice(): AccountBackupViewModel {
+        givenSignInSucceeds()
+        givenDecision(askUser)
+        return viewModel().also {
+            it.onEvent(AccountBackupUiEvent.SignIn)
+            advanceUntilIdle()
+        }
+    }
+
+    @Test
+    fun `a device with its own data is asked, with Align to cloud selected, and nothing is written`() = runTest(testDispatcher) {
+        val viewModel = viewModelWithChoice()
+
+        val state = viewModel.uiState.value
+        assertEquals(choiceDialog, state.dialog)
+        assertEquals(BackupSide.ALIGN_TO_CLOUD, (state.dialog as AccountBackupDialog.ChooseBackupSide).selected)
+        assertNull(state.runningOperation)
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `selecting an option only moves the selection`() = runTest(testDispatcher) {
+        val viewModel = viewModelWithChoice()
+
+        viewModel.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        advanceUntilIdle()
+
+        assertEquals(choiceDialog.copy(selected = BackupSide.OVERWRITE_CLOUD), viewModel.uiState.value.dialog)
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `selecting an option with no choice open is ignored`() = runTest(testDispatcher) {
+        val viewModel = signedInViewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+    }
+
+    @Test
+    fun `confirming Align to cloud restores with no other question and says what came back`() = runTest(testDispatcher) {
+        coEvery { restoreBackupUseCase() } returns AppResult.success(info)
+        val viewModel = viewModelWithChoice()
+        val dialogs = collectDialogs(viewModel)
+
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+        coVerify(exactly = 0) { hasLocalUserDataUseCase() }
+        assertTrue(dialogs.none { it == AccountBackupDialog.ConfirmRestore })
+        assertTrue(AccountBackupDialog.AccountChange(CloudOperation.RESTORE) in dialogs)
+        val state = viewModel.uiState.value
+        assertEquals(AccountBackupDialog.AccountChange(CloudOperation.RESTORE, info.toRestoredUiText()), state.dialog)
+        assertEquals(info.toUiModel(), state.backup)
+        assertNull(state.runningOperation)
+    }
+
+    @Test
+    fun `confirming Overwrite cloud backs up with no other question and says what the backup holds`() = runTest(testDispatcher) {
+        val overwritten = info.copy(createdAt = Instant.fromEpochMilliseconds(1_760_000_000_000L), gameCount = 12)
+        coEvery { backUpUseCase() } returns AppResult.success(overwritten)
+        val viewModel = viewModelWithChoice()
+        val dialogs = collectDialogs(viewModel)
+
+        viewModel.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { backUpUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { hasLocalUserDataUseCase() }
+        assertTrue(dialogs.none { it == AccountBackupDialog.ConfirmEmptyBackup })
+        assertTrue(AccountBackupDialog.AccountChange(CloudOperation.BACK_UP) in dialogs)
+        val state = viewModel.uiState.value
+        assertEquals(
+            AccountBackupDialog.AccountChange(CloudOperation.BACK_UP, overwritten.toOverwrittenUiText()),
+            state.dialog
+        )
+        assertEquals(overwritten.toUiModel(), state.backup)
+        assertNull(state.runningOperation)
+    }
+
+    @Test
+    fun `each copy's failure says which side was left alone and keeps the account`() = runTest(testDispatcher) {
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.BackupUnreadable)
+        coEvery { backUpUseCase() } returns AppResult.failure(RepositoryError.BackupTooLarge)
+
+        val aligning = viewModelWithChoice()
+        aligning.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.RESTORE,
+                RepositoryError.BackupUnreadable.toRestoreFailedUiText(),
+                canRetry = true
+            ),
+            aligning.uiState.value.dialog
+        )
+        assertEquals("ada@example.com", aligning.uiState.value.account?.email)
+
+        val overwriting = viewModelWithChoice()
+        overwriting.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        overwriting.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.BACK_UP,
+                RepositoryError.BackupTooLarge.toBackUpFailedUiText(),
+                canRetry = true
+            ),
+            overwriting.uiState.value.dialog
+        )
+        assertEquals("ada@example.com", overwriting.uiState.value.account?.email)
+        assertNull(overwriting.uiState.value.runningOperation)
+    }
+
+    @Test
+    fun `deciding later closes the choice and writes nothing, and it is not asked again`() = runTest(testDispatcher) {
+        val viewModel = viewModelWithChoice()
+
+        viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.dialog)
+
+        // The same account again, with a second method linked.
+        account.value = signedIn.copy(providers = setOf(AuthProvider.GOOGLE, AuthProvider.APPLE))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 1) { decideSignInBackupUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `confirming the choice while another operation runs is ignored`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { backUpUseCase() } coAnswers {
+            gate.await()
+            AppResult.success(info)
+        }
+        val viewModel = viewModelWithChoice()
+        viewModel.onEvent(AccountBackupUiEvent.BackUp)
+        advanceUntilIdle()
+        assertEquals(CloudOperation.BACK_UP, viewModel.uiState.value.runningOperation)
+
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        assertEquals(choiceDialog, viewModel.uiState.value.dialog)
+        gate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    // ---- failures after a sign-in, and retrying them ----
+
+    private val AccountBackupViewModel.accountChange
+        get() = uiState.value.dialog as AccountBackupDialog.AccountChange
+
+    @Test
+    fun `a backup that cannot be checked keeps the sign-in, says so and offers a retry`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        coEvery { decideSignInBackupUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = viewModel()
+
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.SIGN_IN,
+                RepositoryError.NoNetwork.toCheckFailedUiText(),
+                canRetry = true
+            ),
+            viewModel.uiState.value.dialog
+        )
+        assertEquals("ada@example.com", viewModel.uiState.value.account?.email)
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `an expired session at any step offers no retry, and a retry event is ignored`() = runTest(testDispatcher) {
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.NotSignedIn)
+        coEvery { backUpUseCase() } returns AppResult.failure(RepositoryError.NotSignedIn)
+
+        // The check.
+        givenSignInSucceeds()
+        coEvery { decideSignInBackupUseCase() } returns AppResult.failure(RepositoryError.NotSignedIn)
+        val checking = viewModel()
+        checking.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+        assertEquals(false, checking.accountChange.canRetry)
+        checking.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { decideSignInBackupUseCase() }
+
+        // The restore that follows it.
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        val restoring = viewModel()
+        restoring.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+        assertEquals(CloudOperation.RESTORE, restoring.accountChange.operation)
+        assertEquals(false, restoring.accountChange.canRetry)
+        restoring.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+
+        // The backup "Overwrite cloud" runs.
+        val overwriting = viewModelWithChoice()
+        overwriting.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        overwriting.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+        assertEquals(CloudOperation.BACK_UP, overwriting.accountChange.operation)
+        assertEquals(false, overwriting.accountChange.canRetry)
+        overwriting.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { backUpUseCase() }
+    }
+
+    @Test
+    fun `the session ending while the choice is open closes it and writes nothing`() = runTest(testDispatcher) {
+        val viewModel = viewModelWithChoice()
+
+        account.value = null
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        coVerify(exactly = 0) { backUpUseCase() }
+    }
+
+    @Test
+    fun `retrying a failed check decides again without signing in again`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        coEvery { decideSignInBackupUseCase() } returns AppResult.failure(RepositoryError.RequestTimeout)
+        val viewModel = viewModel()
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        givenDecision(SignInBackupDecision.NothingToDo)
+        viewModel.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { decideSignInBackupUseCase() }
+        coVerify(exactly = 1) { signInUseCase(any()) }
+        assertEquals(
+            AccountBackupDialog.AccountChange(
+                CloudOperation.SIGN_IN,
+                UiText.StringResource(Res.string.account_backup_signed_in_message)
+            ),
+            viewModel.uiState.value.dialog
+        )
+    }
+
+    @Test
+    fun `retrying a failed restore restores again without deciding again, and a success offers no retry`() =
+        runTest(testDispatcher) {
+            givenSignInSucceeds()
+            givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+            coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+            val viewModel = viewModel()
+            viewModel.onEvent(AccountBackupUiEvent.SignIn)
+            advanceUntilIdle()
+            assertEquals(true, viewModel.accountChange.canRetry)
+
+            coEvery { restoreBackupUseCase() } returns AppResult.success(info)
+            viewModel.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+            advanceUntilIdle()
+
+            coVerify(exactly = 2) { restoreBackupUseCase() }
+            coVerify(exactly = 1) { decideSignInBackupUseCase() }
+            assertEquals(
+                AccountBackupDialog.AccountChange(CloudOperation.RESTORE, info.toRestoredUiText(), canRetry = false),
+                viewModel.uiState.value.dialog
+            )
+        }
+
+    @Test
+    fun `retrying a failed overwrite backs up again`() = runTest(testDispatcher) {
+        coEvery { backUpUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = viewModelWithChoice()
+        viewModel.onEvent(AccountBackupUiEvent.SelectBackupSide(BackupSide.OVERWRITE_CLOUD))
+        viewModel.onEvent(AccountBackupUiEvent.ConfirmBackupSide)
+        advanceUntilIdle()
+        assertEquals(true, viewModel.accountChange.canRetry)
+
+        coEvery { backUpUseCase() } returns AppResult.success(info)
+        viewModel.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { backUpUseCase() }
+        coVerify(exactly = 0) { restoreBackupUseCase() }
+        assertEquals(
+            AccountBackupDialog.AccountChange(CloudOperation.BACK_UP, info.toOverwrittenUiText()),
+            viewModel.uiState.value.dialog
+        )
+    }
+
+    @Test
+    fun `closing a failure calls nothing more`() = runTest(testDispatcher) {
+        givenSignInSucceeds()
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val viewModel = viewModel()
+        viewModel.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+
+        viewModel.onEvent(AccountBackupUiEvent.DismissDialog)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.dialog)
+        coVerify(exactly = 1) { restoreBackupUseCase() }
+        coVerify(exactly = 1) { decideSignInBackupUseCase() }
+        coVerify(exactly = 1) { signInUseCase(any()) }
+    }
+
+    @Test
+    fun `a retry with nothing to retry, or while the retry runs, is ignored`() = runTest(testDispatcher) {
+        // Nothing to retry: no dialog, then a finished sign-in that worked.
+        givenSignInSucceeds()
+        val idle = viewModel()
+        idle.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        idle.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+        idle.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { decideSignInBackupUseCase() }
+
+        // A second tap while the retry runs.
+        givenDecision(SignInBackupDecision.RestoreWithoutAsking(info))
+        coEvery { restoreBackupUseCase() } returns AppResult.failure(RepositoryError.NoNetwork)
+        val retrying = viewModel()
+        retrying.onEvent(AccountBackupUiEvent.SignIn)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { restoreBackupUseCase() } coAnswers {
+            gate.await()
+            AppResult.success(info)
+        }
+        retrying.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+        retrying.onEvent(AccountBackupUiEvent.RetrySignInFollowUp)
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { restoreBackupUseCase() }
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertNull(retrying.uiState.value.runningOperation)
     }
 }

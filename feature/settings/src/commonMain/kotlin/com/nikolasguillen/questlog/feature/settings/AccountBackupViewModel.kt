@@ -8,6 +8,7 @@ import com.nikolasguillen.questlog.core.domain.usecase.account.ObserveAccountUse
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignInUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignOutUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.DecideSignInBackupUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.ObserveAutoBackupStateUseCase
@@ -18,13 +19,21 @@ import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupState
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
+import com.nikolasguillen.questlog.core.model.SignInBackupDecision
 import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toBackUpFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toBackupChoiceUiModel
+import com.nikolasguillen.questlog.feature.settings.mapper.toCheckFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toOverwrittenUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toRestoreFailedUiText
+import com.nikolasguillen.questlog.feature.settings.mapper.toRestoredUiText
 import com.nikolasguillen.questlog.feature.settings.mapper.toUiModel
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupDialog
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEffect
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiEvent
 import com.nikolasguillen.questlog.feature.settings.model.AccountBackupUiState
+import com.nikolasguillen.questlog.feature.settings.model.BackupSide
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
 import com.nikolasguillen.questlog.feature.settings.model.CloudOperation
 import com.nikolasguillen.questlog.feature.settings.resources.Res
@@ -56,7 +65,8 @@ class AccountBackupViewModel(
     private val signOutUseCase: SignOutUseCase,
     private val deleteAccountUseCase: DeleteAccountUseCase,
     private val observeAutoBackupStateUseCase: ObserveAutoBackupStateUseCase,
-    private val setAutoBackupEnabledUseCase: SetAutoBackupEnabledUseCase
+    private val setAutoBackupEnabledUseCase: SetAutoBackupEnabledUseCase,
+    private val decideSignInBackupUseCase: DecideSignInBackupUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountBackupUiState(signInProvider = getSignInProviderUseCase()))
@@ -130,6 +140,14 @@ class AccountBackupViewModel(
                 _uiState.update { it.copy(dialog = null) }
                 viewModelScope.launch { setAutoBackupEnabledUseCase(true) }
             }
+
+            is AccountBackupUiEvent.SelectBackupSide -> _uiState.update {
+                val choice = it.dialog as? AccountBackupDialog.ChooseBackupSide
+                if (choice == null) it else it.copy(dialog = choice.copy(selected = event.side))
+            }
+
+            AccountBackupUiEvent.ConfirmBackupSide -> confirmBackupSide()
+            AccountBackupUiEvent.RetrySignInFollowUp -> retrySignInFollowUp()
         }
     }
 
@@ -227,17 +245,15 @@ class AccountBackupViewModel(
 
     // The dialog opens once the user has picked in the provider's sheet, so it never sits behind it. Until then the
     // sign-in button's own spinner shows. A closed sheet is the user's own choice and says nothing; any other end is
-    // reported in the dialog.
+    // reported in the dialog. A successful sign-in goes on to the backup within the same operation, so the dialog keeps
+    // running and no other cloud action can start in between.
     private fun signIn() {
         launchOperation(CloudOperation.SIGN_IN) {
             val result = signInUseCase(onAccountPicked = {
                 _uiState.update { it.copy(dialog = AccountBackupDialog.AccountChange(CloudOperation.SIGN_IN)) }
             })
             when (result) {
-                is AppResult.Success -> finishAccountChange(
-                    CloudOperation.SIGN_IN,
-                    UiText.StringResource(Res.string.account_backup_signed_in_message)
-                )
+                is AppResult.Success -> followUpSignIn()
 
                 is AppResult.Failure ->
                     if (result.error == RepositoryError.SignInCancelled) {
@@ -248,6 +264,105 @@ class AccountBackupViewModel(
             }
         }
     }
+
+    // Only a sign-in made on this screen gets here. An account already signed in when the screen opens, or signed in
+    // somewhere else, arrives through onAccountChanged, and neither those nor a sign-out or an account deletion ever
+    // touch the backup on their own.
+    private suspend fun followUpSignIn() {
+        when (val result = decideSignInBackupUseCase()) {
+            is AppResult.Failure -> finishAccountChange(
+                CloudOperation.SIGN_IN,
+                result.error.toCheckFailedUiText(),
+                canRetry = result.error.isRetryable()
+            )
+
+            is AppResult.Success -> when (val decision = result.data) {
+                SignInBackupDecision.NothingToDo -> finishSignIn()
+                is SignInBackupDecision.RestoreWithoutAsking -> restoreAfterSignIn()
+                // Nothing is written on either side until the choice is confirmed (ConfirmBackupSide), and closing it
+                // writes nothing at all. The sign-in ends here, so the dialog waits with no operation running.
+                is SignInBackupDecision.AskUser -> _uiState.update {
+                    it.copy(dialog = AccountBackupDialog.ChooseBackupSide(decision.toBackupChoiceUiModel()))
+                }
+            }
+        }
+    }
+
+    // The choice is the confirmation: neither ConfirmRestore nor ConfirmEmptyBackup follows it, and the outcome is
+    // reported in the same dialog as the sign-in's.
+    private fun confirmBackupSide() {
+        val choice = _uiState.value.dialog as? AccountBackupDialog.ChooseBackupSide ?: return
+        when (choice.selected) {
+            BackupSide.ALIGN_TO_CLOUD -> launchOperation(
+                CloudOperation.RESTORE,
+                AccountBackupDialog.AccountChange(CloudOperation.RESTORE)
+            ) { restoreAfterSignIn() }
+
+            BackupSide.OVERWRITE_CLOUD -> launchOperation(
+                CloudOperation.BACK_UP,
+                AccountBackupDialog.AccountChange(CloudOperation.BACK_UP)
+            ) { overwriteCloud() }
+        }
+    }
+
+    private fun finishSignIn() {
+        finishAccountChange(CloudOperation.SIGN_IN, UiText.StringResource(Res.string.account_backup_signed_in_message))
+    }
+
+    // Either the decision found nothing on the device to lose, or the user chose "Align to cloud": there is no
+    // ConfirmRestore and no second local check. The outcome stays in the dialog rather than a snackbar: it is the end
+    // of the sign-in the user started.
+    private suspend fun restoreAfterSignIn() {
+        _uiState.update { it.copy(dialog = AccountBackupDialog.AccountChange(CloudOperation.RESTORE)) }
+        when (val result = restoreBackupUseCase()) {
+            is AppResult.Success -> {
+                showBackup(result.data)
+                finishAccountChange(CloudOperation.RESTORE, result.data.toRestoredUiText())
+            }
+
+            is AppResult.Failure -> finishAccountChange(
+                CloudOperation.RESTORE,
+                result.error.toRestoreFailedUiText(),
+                canRetry = result.error.isRetryable()
+            )
+        }
+    }
+
+    private suspend fun overwriteCloud() {
+        when (val result = backUpUseCase()) {
+            is AppResult.Success -> {
+                showBackup(result.data)
+                finishAccountChange(CloudOperation.BACK_UP, result.data.toOverwrittenUiText())
+            }
+
+            is AppResult.Failure -> finishAccountChange(
+                CloudOperation.BACK_UP,
+                result.error.toBackUpFailedUiText(),
+                canRetry = result.error.isRetryable()
+            )
+        }
+    }
+
+    // Runs again only the step that failed, so a retry never asks the provider's sheet for a second sign-in, and a
+    // failed restore is not decided again. Nothing has been written by the failed step, so repeating it is safe.
+    private fun retrySignInFollowUp() {
+        val failed = _uiState.value.dialog as? AccountBackupDialog.AccountChange ?: return
+        if (!failed.canRetry || failed.outcome == null) return
+        val operation = failed.operation
+        launchOperation(operation, AccountBackupDialog.AccountChange(operation)) {
+            when (operation) {
+                CloudOperation.SIGN_IN -> followUpSignIn()
+                CloudOperation.RESTORE -> restoreAfterSignIn()
+                CloudOperation.BACK_UP -> overwriteCloud()
+                // Never retryable: their failures are reported without canRetry.
+                CloudOperation.SIGN_OUT, CloudOperation.DELETE_ACCOUNT -> Unit
+            }
+        }
+    }
+
+    // An expired session is fixed only by a new sign-in, so a retry would fail the same way forever. The dialog also
+    // outlives the account going null, and would otherwise offer Retry on a signed-out screen.
+    private fun RepositoryError.isRetryable(): Boolean = this != RepositoryError.NotSignedIn
 
     // The busy flag is raised before the local-data check, so a second tap during that check is ignored too.
     private fun backUp() {
@@ -282,8 +397,8 @@ class AccountBackupViewModel(
         }
     }
 
-    private fun finishAccountChange(operation: CloudOperation, outcome: UiText) {
-        _uiState.update { it.copy(dialog = AccountBackupDialog.AccountChange(operation, outcome)) }
+    private fun finishAccountChange(operation: CloudOperation, outcome: UiText, canRetry: Boolean = false) {
+        _uiState.update { it.copy(dialog = AccountBackupDialog.AccountChange(operation, outcome, canRetry)) }
     }
 
     // The use case signs in again, deletes the backup and then the account. Like a sign-in, the dialog opens once the
