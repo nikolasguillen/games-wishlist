@@ -2,6 +2,7 @@ package com.nikolasguillen.questlog.core.domain.repository
 
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
+import com.nikolasguillen.questlog.core.model.BackupComparison
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import kotlinx.coroutines.flow.Flow
 
@@ -29,6 +30,12 @@ interface BackupRepository {
      * [AppResult].
      */
     suspend fun hasLocalUserData(): Boolean
+
+    /**
+     * What the signed-in account's backup and this device each hold, and whether they have been brought together, read
+     * in one go under the same lock as backing up and restoring. Reads only: nothing is written on either side.
+     */
+    suspend fun compareWithCloud(): AppResult<BackupComparison>
 
     /**
      * Deletes the cloud backup: every part first, then the manifest, so the account never keeps a manifest that points

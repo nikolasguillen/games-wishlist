@@ -92,6 +92,9 @@ refusal becomes `NotSignedIn`. A new `Cloud*` branch goes **above** the catch-al
   commits, a cancellation included.
 - **Deleting reverses the backup**: parts first, then the manifest.
 - One `Mutex` keeps backing up, restoring and deleting from overlapping. Keep a single instance of the repository.
+- **`compareWithCloud()` only reads, and reads under that lock**: the manifest, the pairing and the device's data
+  together, so the decision a sign-in makes never sets a state from before a backup or a restore against one from
+  after it.
 - **Changing `BACKUP_FORMAT_VERSION` is a compatibility decision.** An older app refuses a newer backup with
   `BackupFromNewerVersion`; a field added with a default needs no bump, since the JSON ignores unknown keys.
 

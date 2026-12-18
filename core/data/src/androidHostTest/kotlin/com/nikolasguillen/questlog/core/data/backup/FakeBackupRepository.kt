@@ -3,7 +3,9 @@ package com.nikolasguillen.questlog.core.data.backup
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
+import com.nikolasguillen.questlog.core.model.BackupComparison
 import com.nikolasguillen.questlog.core.model.BackupInfo
+import com.nikolasguillen.questlog.core.model.LocalDataSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,7 +18,7 @@ import kotlin.time.Instant
  * [pending] is what the local check answers, and [results] are handed out by successive automatic backups (a backup
  * succeeds when the queue is empty). A success clears [pending], as the real record would. [attemptDuration] keeps an
  * attempt busy in virtual time, [pendingCheckFailure] makes the local check throw, and [automaticCallTimes] records
- * when each attempt started, by [now].
+ * when each attempt started, by [now]. [comparison] is what [compareWithCloud] answers; the coordinator never asks.
  */
 class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     val invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
@@ -30,6 +32,13 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     val results = ArrayDeque<AppResult<AutoBackupOutcome>>()
     var attemptDuration: Duration = Duration.ZERO
     var pendingCheckFailure: Throwable? = null
+    var comparison: AppResult<BackupComparison> = AppResult.success(
+        BackupComparison(
+            cloud = null,
+            pairedWithAccount = false,
+            local = LocalDataSummary(gameCount = 0, listCount = 1, ownedPlatformCount = 0, hasUserData = false)
+        )
+    )
 
     val automaticCallTimes = mutableListOf<Long>()
     var pendingChecks = 0
@@ -82,6 +91,7 @@ class FakeBackupRepository(private val now: () -> Long) : BackupRepository {
     override suspend fun backUp(): AppResult<BackupInfo> = throw NotImplementedError()
     override suspend fun restore(): AppResult<BackupInfo> = throw NotImplementedError()
     override suspend fun hasLocalUserData(): Boolean = throw NotImplementedError()
+    override suspend fun compareWithCloud(): AppResult<BackupComparison> = comparison
     override suspend fun deleteBackup(): AppResult<Unit> = throw NotImplementedError()
 
     companion object {
