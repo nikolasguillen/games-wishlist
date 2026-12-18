@@ -35,7 +35,7 @@ internal fun AutoBackupSection(
         model.status?.let { status ->
             Text(
                 text = status.asString(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelMedium,
                 color = if (model.isProblem) {
                     MaterialTheme.colorScheme.error
                 } else {
