@@ -91,8 +91,8 @@ internal fun GameDetailSuccessContent(
             onShareClick = { onEvent(GameDetailUiEvent.ShareGame) },
             hazeState = hazeState,
             modifier = Modifier
+                .padding(bottom = MaterialTheme.spacing.large)
                 .align(Alignment.BottomCenter)
-                .padding(MaterialTheme.spacing.large)
                 .navigationBarsPadding()
         )
 
