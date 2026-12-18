@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,7 +97,10 @@ internal fun GameDetailSuccessContent(
             modifier = Modifier
                 .padding(bottom = MaterialTheme.spacing.large)
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+                // The raw inset, not navigationBarsPadding(): while the navigation suite slides its bar away it
+                // reports the system bar as consumed and releases it only when the animation ends, which made the
+                // pill jump up by the system bar's height once the bar was gone.
+                .padding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues())
         )
 
         StatusBarProtection(color = MaterialTheme.colorScheme.surfaceContainer)
