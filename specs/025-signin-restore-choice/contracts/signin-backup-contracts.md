@@ -105,8 +105,7 @@ Final wording is settled in the implementation commit; the keys and their conten
 | `account_backup_summary_platforms` (plurals) | "%1$d owned platform" / "%1$d owned platforms" |
 | `account_backup_restoring_title` | "Restoring your backup" |
 | `account_backup_backing_up_title` | "Backing up" |
-| `account_backup_signed_in_restored_message` | "You are signed in, and your backup is back on this device: %1$s in %2$s." |
-| `account_backup_aligned_message` | "Your backup is now on this device: %1$s in %2$s." |
+| `account_backup_restored_message` | "Your backup is back on this device: %1$s in %2$s." (the automatic restore, Align to cloud, and a retry of either) |
 | `account_backup_overwritten_message` | "This device's data is now your backup: %1$s in %2$s." |
 | `account_backup_check_failed_message` | "You are signed in, but your backup couldn't be checked. %1$s" |
 | `account_backup_restore_failed_message` | "Your backup couldn't be restored. Nothing on this device was changed. %1$s" |

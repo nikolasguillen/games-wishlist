@@ -58,7 +58,7 @@ manifest read and one light local read, under the lock, before the restore.
 - No `android.*` or `java.*` in `commonMain`.
 - The welcome flow (spec 023) is untouched.
 
-**Scale/Scope**: about 7 new Kotlin files (one type per file) and about 14 changed files, plus about 19 strings.
+**Scale/Scope**: about 7 new Kotlin files (one type per file) and about 14 changed files, plus about 18 strings.
 
 No unknowns remain: [research.md](research.md) R1–R12 settle every open point.
 
@@ -126,7 +126,7 @@ feature/settings/src/commonMain/.../feature/settings/
   model/  AccountBackupDialog.kt (+ ChooseBackupSide; AccountChange.canRetry), AccountBackupUiEvent.kt
           (+ SelectBackupSide, ConfirmBackupSide, RetrySignInFollowUp), BackupSide.kt (new),
           BackupChoiceUiModel.kt (new)
-  composeResources/values/strings.xml            + about 19 strings (contracts §6)
+  composeResources/values/strings.xml            + about 18 strings (contracts §6)
 feature/settings/src/androidHostTest/.../AccountBackupViewModelTest.kt   extended
 
 docs and instructions

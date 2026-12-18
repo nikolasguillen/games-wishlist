@@ -92,7 +92,7 @@ SignIn tap
             ├─ NothingToDo ───────────────────────────────► AccountChange(SIGN_IN, "You are signed in.")
             ├─ RestoreWithoutAsking
             │    └─ AccountChange(RESTORE) running → RestoreBackupUseCase
-            │         ├─ Success ─► card = info; AccountChange(RESTORE, "signed in, restored N games in M lists")
+            │         ├─ Success ─► card = info; AccountChange(RESTORE, "backup is back: N games in M lists")
             │         └─ Failure ─► AccountChange(RESTORE, "couldn't restore… nothing changed", canRetry)
             └─ AskUser ───────────────────────────────────► ChooseBackupSide(choice, ALIGN_TO_CLOUD)
                                                               [operation ends; runningOperation = null]
@@ -101,7 +101,7 @@ ChooseBackupSide
   ├─ DismissDialog ("Decide later", back, outside) ───────► dialog = null; nothing written; still unpaired
   └─ ConfirmBackupSide
        ├─ ALIGN_TO_CLOUD  ─► launchOperation(RESTORE, AccountChange(RESTORE)) → RestoreBackupUseCase
-       │                        Success ─► card = info; AccountChange(RESTORE, "restored N games in M lists")
+       │                        Success ─► card = info; AccountChange(RESTORE, "backup is back: N games in M lists")
        │                        Failure ─► AccountChange(RESTORE, error, canRetry)
        └─ OVERWRITE_CLOUD ─► launchOperation(BACK_UP, AccountChange(BACK_UP)) → BackUpUseCase
                                 Success ─► card = info; AccountChange(BACK_UP, "backed up N games in M lists")
