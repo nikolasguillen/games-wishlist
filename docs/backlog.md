@@ -9,6 +9,14 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 
 ## Bugs
 
+### Losing the network during a Google sign-in reports an unexpected error instead of no connection
+- **Added:** 2026-12-19
+- **Where:** Settings → Account & backup sign-in; `core/cloud/src/androidMain/.../AndroidProviderAuth.kt` (`googleCredential()`), `core/cloud/src/mobileMain/.../error/FirebaseErrorClassifier.kt`
+- **Platform:** Android (seen on a Pixel 10 Pro, Android 17); iOS not checked
+- **Steps:** 1. Signed out, open Account & backup and tap Continue with Google. 2. Pick the account in the Google sheet. 3. About 0.4 s later turn off Wi-Fi and turn on airplane mode.
+- **Expected / Actual:** the sign-in dialog should give the no-connection message; it says "An unexpected error occurred. Please try again." Seen while running the spec 025 quickstart; it comes from the spec 016 sign-in, not from the restore that follows it.
+- **Hypothesis:** unverified, no log was captured. The likeliest path is Credential Manager failing to fetch the ID token offline: `googleCredential()` turns every `GetCredentialException` other than cancel and no-credential into `CloudException.Unknown`, so a network failure there never becomes `Connectivity`. A Firebase Auth failure would be classified by `FirebaseErrorClassifier` instead, which already maps network errors.
+
 ## Features
 
 ### Upcoming releases widget
