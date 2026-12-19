@@ -81,6 +81,38 @@ original. Run row 9 after all of them, or rebuild A's backup (30 games in 4 list
 
 Record each row's result here, including the iOS and desktop rows as **not run** until they are.
 
+### Results (2026-12-19)
+
+Android: Pixel 10 Pro, Android 17, debug build of `b7fdd460`, driven over adb. Only one Google account was available,
+the owner's own (A), whose backup held 26 games in 2 lists instead of the 30 in 4 above. Rows that would replace
+A's real backup or delete the account were skipped at the owner's request.
+
+| # | Result | Notes |
+|---|---|---|
+| 1 | Pass | "Signing in" → "Restoring your backup" → "Your backup is back on this device: 26 games in 2 lists." No question. Lists and owned platforms back; card shows A's backup; status **Up to date** with no upload. **SC-007**: result 2.8–4.4 s after picking the account, of which the restore itself took about 1.5 s; a manual Restore of the same backup finished within 1.6 s. The difference is the sign-in itself |
+| 2 | Not run | Needs a second account with no backup |
+| 3 | Pass | "You are signed in." No dialog, no restore |
+| 4 | Not run | Needs every one of A's 26 real games and lists deleted by hand. The paired cases are covered by `DecideSignInBackupUseCaseTest` |
+| 5 | Pass | Ran with 5 games in 3 lists. Align to cloud first and selected; "Deletes from this device: 5 games, 3 lists and 0 owned platforms." / "…the backup of 26 games and 2 lists made on 18 dic 2026, 13:20." Also checked with 3 games in 1 list ("1 list") |
+| 6 | Pass | Selecting Overwrite only moved the selection and relabelled the confirm button; a tap outside closed the dialog with nothing written. Status **Paused: this account already has a backup**. Restore still asks for confirmation (cancelled). Back up now not pressed: it would replace A's real backup |
+| 7 | Pass | Back: closed, nothing written, still signed in and paused. Home and return: the dialog is still open, nothing written. Force-stop with the dialog open: after relaunch still signed in, paused, cloud unchanged, no dialog |
+| 8 | Pass | Online Align to cloud: "26 games in 2 lists", device holds A's data, status **Up to date**. A later change was backed up by itself (27 games at 19:11); undoing it was backed up too (26 games) |
+| 9 | Not run | Replaces A's real backup, and needs a second device to check it |
+| 10 | Not run | Three attempts at cutting the network between the end of the sign-in and the check: two were too late (sign-in and check both done), one too early (the sign-in itself failed). The window is under half a second by hand. Covered by `AccountBackupViewModelTest` |
+| 11 | Pass | Offline Align: "Your backup couldn't be restored. Nothing on this device was changed. No internet connection." with Retry and Close. Retry with the network back restored 26 games in 2 lists, and the status went from **Paused** to **Up to date** at once (research R8) |
+| 12 | Partly run | Offline Overwrite: "This device couldn't be backed up. Your backup in the cloud wasn't changed. No internet connection." with Retry and Close; Close used. The card, read again from the server, still showed the 13:20 backup of 26 games. Retry not run: it would replace A's real backup |
+| 13 | Not run | Depends on row 10 |
+| 14 | Pass | During the restore started by Retry, back, a tap outside and a tap on Sign out were all ignored; the progress dialog stayed |
+| 15 | Pass | Welcome flow sign-in restored without asking ("Your lists, saved games and platforms are back") |
+| 16 | Not run | Deletes A's real account and backup |
+
+Seen along the way, outside this feature: a sign-in whose network drops mid-flow reports "An unexpected error occurred"
+rather than the no-connection message (spec 016's sign-in mapping).
+
+- **iOS**: not run. No Mac was available, so neither the framework link, `xcodebuild` nor any row ran.
+- **Desktop**: not run.
+- **SC-006** (walkthrough with at least 5 people): not run.
+
 ## 4. What the automated tests prove
 
 - **`DecideSignInBackupUseCaseTest`**: every row of the precedence table, and that a failure is passed through.
