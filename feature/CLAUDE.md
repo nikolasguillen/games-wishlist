@@ -61,8 +61,9 @@ Success, Empty, Error — when the state is non-trivial), `private`, wrapped in
   `LaunchedEffect { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { ... } }`.
   Reference: `feature/wishlist/WishlistScreen.kt`.
 - **Dialogs**: the text is always resolved in the composable with `stringResource(...)`; a ViewModel hands over
-  a `UiText` only for content that is not fixed (`AccountBackupDialog.AccountChange.outcome`). Who owns *whether
-  it is open* depends on the dialog:
+  a `UiText` only for content that is not fixed (`AccountBackupDialog.AccountChange.outcome`, which also reports
+  the restore or backup that follows a sign-in, with a Retry when it fails). Who owns *whether it is open* depends
+  on the dialog:
   - A confirmation that only emits one event when confirmed, and needs nothing but a flag or a string to
     word itself, is composable state, `rememberSaveable` so a rotation keeps it (Wishlist's delete, Search's
     clear history).

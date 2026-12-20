@@ -14,6 +14,7 @@ import com.nikolasguillen.questlog.core.domain.usecase.account.ObserveAccountUse
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignInUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.account.SignOutUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.BackUpUseCase
+import com.nikolasguillen.questlog.core.domain.usecase.backup.DecideSignInBackupUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.GetBackupInfoUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.HasLocalUserDataUseCase
 import com.nikolasguillen.questlog.core.domain.usecase.backup.ObserveAutoBackupStateUseCase
@@ -88,6 +89,7 @@ val domainModule = module {
     factoryOf(::BackUpUseCase)
     factoryOf(::RestoreBackupUseCase)
     factoryOf(::HasLocalUserDataUseCase)
+    factoryOf(::DecideSignInBackupUseCase)
     factoryOf(::ObserveAutoBackupStateUseCase)
     factoryOf(::SetAutoBackupEnabledUseCase)
     factoryOf(::GetDiscoverFeedUseCase)

@@ -27,9 +27,11 @@ import com.nikolasguillen.questlog.core.database.relation.GameWithAllDetails
 import com.nikolasguillen.questlog.core.database.userdata.UserDataRows
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
+import com.nikolasguillen.questlog.core.model.BackupComparison
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.GameStatus
 import com.nikolasguillen.questlog.core.model.GameStatus.COMPLETED
+import com.nikolasguillen.questlog.core.model.LocalDataSummary
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -756,5 +758,122 @@ class BackupRepositoryImplTest {
         syncDao.record.value = recordOf("uid-1")
         auth.user.value = null
         assertNull(repository.observeLastBackup().first())
+    }
+
+    // ---- comparing with the cloud ----
+
+    @Test
+    fun `compareWithCloud signed out is not signed in and touches nothing`() = runTest {
+        auth.user.value = null
+
+        val result = repository().compareWithCloud()
+
+        assertEquals(RepositoryError.NotSignedIn, (result as AppResult.Failure).error)
+        assertTrue(store.calls.isEmpty())
+        assertTrue(syncDao.pairingQueries.isEmpty())
+    }
+
+    @Test
+    fun `compareWithCloud offline fails before anything local is read`() = runTest {
+        store.readManifestFailure = CloudException.Connectivity()
+
+        val result = repository().compareWithCloud()
+
+        assertEquals(RepositoryError.NoNetwork, (result as AppResult.Failure).error)
+        assertEquals(listOf("readManifest"), store.calls)
+        assertTrue(syncDao.pairingQueries.isEmpty())
+        coVerify(exactly = 0) { dao.hasUserData() }
+        coVerify(exactly = 0) { dao.readUserDataFingerprintRows() }
+    }
+
+    @Test
+    fun `compareWithCloud has no cloud side when the account has no backup`() = runTest {
+        givenDeviceData()
+
+        val comparison = (repository().compareWithCloud() as AppResult.Success).data
+
+        assertNull(comparison.cloud)
+    }
+
+    @Test
+    fun `compareWithCloud maps the account's backup`() = runTest {
+        givenDeviceData()
+        givenExistingBackup()
+
+        val comparison = (repository().compareWithCloud() as AppResult.Success).data
+
+        assertEquals(
+            BackupInfo(createdAt = Instant.fromEpochMilliseconds(1L), listCount = 9, gameCount = 50),
+            comparison.cloud
+        )
+    }
+
+    @Test
+    fun `compareWithCloud counts only the signed-in account's pairing`() = runTest {
+        givenDeviceData()
+        givenExistingBackup()
+        val repository = repository()
+
+        syncDao.paired += "uid-other"
+        assertFalse((repository.compareWithCloud() as AppResult.Success).data.pairedWithAccount)
+
+        syncDao.paired += "uid-1"
+        assertTrue((repository.compareWithCloud() as AppResult.Success).data.pairedWithAccount)
+        assertEquals(listOf("uid-1", "uid-1"), syncDao.pairingQueries)
+    }
+
+    @Test
+    fun `compareWithCloud counts the device's games, lists and owned platforms`() = runTest {
+        coEvery { dao.readUserDataFingerprintRows() } returns
+                rows.copy(ownedPlatformIds = listOf(6, 48, 167)).toFingerprintRows()
+        coEvery { dao.hasUserData() } returns true
+
+        val local = (repository().compareWithCloud() as AppResult.Success).data.local
+
+        assertEquals(LocalDataSummary(gameCount = 1, listCount = 2, ownedPlatformCount = 3, hasUserData = true), local)
+    }
+
+    @Test
+    fun `compareWithCloud takes the emptiness of the device from the dao`() = runTest {
+        givenDeviceData(hasUserData = false)
+
+        val local = (repository().compareWithCloud() as AppResult.Success).data.local
+
+        assertFalse(local.hasUserData)
+        assertEquals(2, local.listCount)
+    }
+
+    @Test
+    fun `compareWithCloud writes nothing on either side`() = runTest {
+        givenDeviceData()
+        givenExistingBackup()
+        val before = recordOf("uid-other")
+        syncDao.record.value = before
+
+        repository().compareWithCloud()
+
+        assertEquals(listOf("readManifest"), store.calls)
+        assertEquals("theirs", store.manifests.getValue("uid-1").snapshotId)
+        assertEquals(before, syncDao.record.value)
+        assertTrue(syncDao.recordedBackups.isEmpty())
+        assertTrue(syncDao.paired.isEmpty())
+        coVerify(exactly = 0) { dao.replaceUserData(any(), any()) }
+    }
+
+    @Test
+    fun `compareWithCloud waits for a running backup and sees its result`() = runTest {
+        givenDeviceData()
+        store.readManifestDelayMillis = 100
+        val repository = repository()
+
+        var comparison: AppResult<BackupComparison>? = null
+        launch { repository.backUp() }
+        launch { comparison = repository.compareWithCloud() }
+        advanceUntilIdle()
+
+        val seen = (comparison as AppResult.Success).data
+        assertEquals(BackupInfo(createdAt = now, listCount = 2, gameCount = 1), seen.cloud)
+        assertTrue(seen.pairedWithAccount)
+        assertEquals(1, store.maxInFlightReads)
     }
 }

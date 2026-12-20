@@ -23,7 +23,9 @@ import com.nikolasguillen.questlog.core.database.entity.BackupSyncRecordEntity
 import com.nikolasguillen.questlog.core.domain.repository.BackupRepository
 import com.nikolasguillen.questlog.core.model.AppResult
 import com.nikolasguillen.questlog.core.model.AutoBackupOutcome
+import com.nikolasguillen.questlog.core.model.BackupComparison
 import com.nikolasguillen.questlog.core.model.BackupInfo
+import com.nikolasguillen.questlog.core.model.LocalDataSummary
 import com.nikolasguillen.questlog.core.model.RepositoryError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -275,6 +277,35 @@ internal class BackupRepositoryImpl(
     }
 
     override suspend fun hasLocalUserData(): Boolean = userDataDao.hasUserData()
+
+    // Under the lock, so a backup or a restore that was running is seen whole: its manifest and its pairing together,
+    // never one without the other.
+    override suspend fun compareWithCloud(): AppResult<BackupComparison> = operationLock.withLock {
+        try {
+            val uid = currentUid() ?: return@withLock AppResult.failure(RepositoryError.NotSignedIn)
+
+            // The network first, as in [backUp]: offline this fails at once, before anything local is read.
+            val manifest = cloudBackupStore.readManifest(uid)
+            val paired = backupSyncDao.isPaired(uid)
+            val hasUserData = userDataDao.hasUserData()
+            val rows = userDataDao.readUserDataFingerprintRows()
+
+            AppResult.success(
+                BackupComparison(
+                    cloud = manifest?.toBackupInfo(),
+                    pairedWithAccount = paired,
+                    local = LocalDataSummary(
+                        gameCount = rows.savedGames.size,
+                        listCount = rows.lists.size,
+                        ownedPlatformCount = rows.ownedPlatformIds.size,
+                        hasUserData = hasUserData
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            AppResult.failure(e.toRepositoryError())
+        }
+    }
 
     // Parts first and the manifest last, the reverse of a backup: a failure part-way leaves a manifest whose parts may be
     // missing, which a restore reports as unreadable, rather than parts nobody can find. The user can simply delete again.

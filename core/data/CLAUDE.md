@@ -92,6 +92,9 @@ refusal becomes `NotSignedIn`. A new `Cloud*` branch goes **above** the catch-al
   commits, a cancellation included.
 - **Deleting reverses the backup**: parts first, then the manifest.
 - One `Mutex` keeps backing up, restoring and deleting from overlapping. Keep a single instance of the repository.
+- **`compareWithCloud()` only reads, and reads under that lock**: the manifest, the pairing and the device's data
+  together, so the decision a sign-in makes never sets a state from before a backup or a restore against one from
+  after it.
 - **Changing `BACKUP_FORMAT_VERSION` is a compatibility decision.** An older app refuses a newer backup with
   `BackupFromNewerVersion`; a field added with a default needs no bump, since the JSON ignores unknown keys.
 
@@ -112,8 +115,11 @@ The automatic backup reuses all of that. Its rules:
   changes are never backed up automatically.
 - **`AutoBackupCoordinator` owns the timing and the retries**: the 5-second quiet window, the 60-second ceiling, one
   attempt at a time, and a retry on the connection returning only for the failures it can fix. It has no timer retry
-  on purpose. It is started from the three entry points (`QuestLogApp`, `startQuestLog`, `startQuestLogDesktop`), and
-  whether it exists at all is `AutoBackupAvailability`, today the `questlog.autoBackupAvailable` Gradle property.
+  on purpose. It checks on becoming active, on every write to the user's tables, when the connection returns, and when
+  the device's backup record changes: a manual backup or a restore writes only that record, which the invalidation
+  flow leaves out, and without this trigger a **Paused** status they made stale would stay until the next change. It
+  is started from the three entry points (`QuestLogApp`, `startQuestLog`, `startQuestLogDesktop`), and whether it
+  exists at all is `AutoBackupAvailability`, today the `questlog.autoBackupAvailable` Gradle property.
 
 ## Mappers
 

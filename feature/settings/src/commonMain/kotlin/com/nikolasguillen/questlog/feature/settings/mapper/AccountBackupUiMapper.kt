@@ -8,10 +8,12 @@ import com.nikolasguillen.questlog.core.model.AutoBackupState
 import com.nikolasguillen.questlog.core.model.AutoBackupStatus
 import com.nikolasguillen.questlog.core.model.BackupInfo
 import com.nikolasguillen.questlog.core.model.RepositoryError
+import com.nikolasguillen.questlog.core.model.SignInBackupDecision
 import com.nikolasguillen.questlog.core.ui.mapper.toUiText
 import com.nikolasguillen.questlog.core.ui.model.UiText
 import com.nikolasguillen.questlog.feature.settings.model.AccountUiModel
 import com.nikolasguillen.questlog.feature.settings.model.AutoBackupUiModel
+import com.nikolasguillen.questlog.feature.settings.model.BackupChoiceUiModel
 import com.nikolasguillen.questlog.feature.settings.model.BackupStatusUiModel
 import com.nikolasguillen.questlog.feature.settings.resources.Res
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_offline
@@ -21,11 +23,19 @@ import com.nikolasguillen.questlog.feature.settings.resources.account_backup_aut
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_saving
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_sign_in_again
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_auto_status_up_to_date
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_back_up_failed_message
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_check_failed_message
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_choice_align_consequence
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_choice_overwrite_consequence
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_last_backup
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_overwritten_message
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_provider_apple
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_provider_google
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_restore_failed_message
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_restored_message
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_summary_games
 import com.nikolasguillen.questlog.feature.settings.resources.account_backup_summary_lists
+import com.nikolasguillen.questlog.feature.settings.resources.account_backup_summary_platforms
 
 private const val SUMMARY_SEPARATOR = ", "
 
@@ -48,6 +58,59 @@ internal fun BackupInfo.toUiModel() = BackupStatusUiModel.Available(
         separator = SUMMARY_SEPARATOR
     )
 )
+
+/** What a restore that followed a sign-in brought back: "30 games in 4 lists". */
+internal fun BackupInfo.toRestoredUiText(): UiText = UiText.StringResource(
+    Res.string.account_backup_restored_message,
+    gamesUiText(gameCount),
+    listsUiText(listCount)
+)
+
+/** The account's backup could not be checked after a sign-in: it says the sign-in itself worked, then why. */
+internal fun RepositoryError.toCheckFailedUiText(): UiText =
+    UiText.StringResource(Res.string.account_backup_check_failed_message, toUiText())
+
+/** A restore that followed a sign-in failed: it says the device is unchanged, then why. */
+internal fun RepositoryError.toRestoreFailedUiText(): UiText =
+    UiText.StringResource(Res.string.account_backup_restore_failed_message, toUiText())
+
+/** The backup "Overwrite cloud" made: "12 games in 3 lists". */
+internal fun BackupInfo.toOverwrittenUiText(): UiText = UiText.StringResource(
+    Res.string.account_backup_overwritten_message,
+    gamesUiText(gameCount),
+    listsUiText(listCount)
+)
+
+/** The backup "Overwrite cloud" asked for failed: it says the cloud is unchanged, then why. */
+internal fun RepositoryError.toBackUpFailedUiText(): UiText =
+    UiText.StringResource(Res.string.account_backup_back_up_failed_message, toUiText())
+
+/**
+ * What each option of the choice deletes. The device's side names its owned platforms too; the backup's cannot, since
+ * the manifest does not count them. The backup's date is formatted as the backup card formats it.
+ */
+internal fun SignInBackupDecision.AskUser.toBackupChoiceUiModel() = BackupChoiceUiModel(
+    alignConsequence = UiText.StringResource(
+        Res.string.account_backup_choice_align_consequence,
+        gamesUiText(local.gameCount),
+        listsUiText(local.listCount),
+        UiText.PluralResource(
+            Res.plurals.account_backup_summary_platforms,
+            local.ownedPlatformCount,
+            local.ownedPlatformCount
+        )
+    ),
+    overwriteConsequence = UiText.StringResource(
+        Res.string.account_backup_choice_overwrite_consequence,
+        gamesUiText(cloud.gameCount),
+        listsUiText(cloud.listCount),
+        DateUtils.formatDateTime(cloud.createdAt)
+    )
+)
+
+private fun gamesUiText(count: Int) = UiText.PluralResource(Res.plurals.account_backup_summary_games, count, count)
+
+private fun listsUiText(count: Int) = UiText.PluralResource(Res.plurals.account_backup_summary_lists, count, count)
 
 internal fun AuthProvider.toLabelUiText(): UiText = when (this) {
     AuthProvider.GOOGLE -> UiText.StringResource(Res.string.account_backup_provider_google)

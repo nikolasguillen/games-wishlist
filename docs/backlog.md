@@ -9,6 +9,14 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
 
 ## Bugs
 
+### Losing the network during a Google sign-in reports an unexpected error instead of no connection
+- **Added:** 2026-12-19
+- **Where:** Settings → Account & backup sign-in; `core/cloud/src/androidMain/.../AndroidProviderAuth.kt` (`googleCredential()`), `core/cloud/src/mobileMain/.../error/FirebaseErrorClassifier.kt`
+- **Platform:** Android (seen on a Pixel 10 Pro, Android 17); iOS not checked
+- **Steps:** 1. Signed out, open Account & backup and tap Continue with Google. 2. Pick the account in the Google sheet. 3. About 0.4 s later turn off Wi-Fi and turn on airplane mode.
+- **Expected / Actual:** the sign-in dialog should give the no-connection message; it says "An unexpected error occurred. Please try again." Seen while running the spec 025 quickstart; it comes from the spec 016 sign-in, not from the restore that follows it.
+- **Hypothesis:** unverified, no log was captured. The likeliest path is Credential Manager failing to fetch the ID token offline: `googleCredential()` turns every `GetCredentialException` other than cancel and no-credential into `CloudException.Unknown`, so a network failure there never becomes `Connectivity`. A Firebase Auth failure would be classified by `FirebaseErrorClassifier` instead, which already maps network errors.
+
 ## Features
 
 ### Upcoming releases widget
@@ -70,22 +78,6 @@ Unrefined points: bugs, ideas, chores and improvements that are not scheduled. T
   - Consider: local cache TTL (how long before re-fetching), encryption at rest, rate limiting
   - Both iOS and Android must respect the same tier (shared feature list)
   - the automatic backup reads `AutoBackupAvailability`; rebind it when this lands
-
-### Restore the backup automatically on sign-in
-- **Added:** 2026-12-04
-- **Why:** signing in should bring the account's data back without the user having to find "Restore" in Settings
-- **Scope:**
-  - Signing in from Settings → Account & backup restores the backup automatically when the device has no user data
-  - When the device already has data, signing in offers two options:
-    - align to cloud (restore cloud backup, discard local data)
-    - overwrite cloud (push local data to cloud, discard cloud data)
-  - The first-launch sign-in page (spec 023) is left out: a new install has no saved data, so it keeps restoring without asking
-  - Default option to show first: align to cloud (safer, doesn't lose cloud data)
-- **Where:** `feature/settings/.../AccountBackupViewModel.kt` (`signIn()` only reports "signed in"; `restore()` asks for confirmation when `hasLocalUserDataUseCase()` is true); `core/domain/.../usecase/backup/RestoreBackupUseCase.kt`; `core/data/.../repository/BackupRepositoryImpl.kt`; `core/database/.../dao/UserDataDao.kt` (`replaceUserData`, one transaction)
-- **Notes:**
-  - No merge: each option is a one-way copy, local ↔ cloud, to avoid complexity
-  - `UserDataDao.hasUserData` counts a device with only the seeded default list as empty (see `docs/tech-debt.md`), so that device would restore automatically without being asked
-  - Related: "Continuous automatic backup to Firebase on data changes" in this file
 
 ### Pinch to zoom in the full-screen image viewer
 - **Added:** 2026-12-18
