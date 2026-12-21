@@ -27,6 +27,10 @@ because Firestore's own enum cannot be initialised in a JVM test. `:core:data` m
 `RepositoryError`, so it never names a Firebase type. A new failure worth telling apart gets its own exception here
 first.
 
+On Android, a sign-in failure nothing classified becomes `CloudException.Connectivity` when the device is offline
+(`reclassifyWhenOffline`, applied by `AndroidProviderAuth` around both steps), because Credential Manager names no
+network exception: do not try to recognise a lost connection by its exception type or message.
+
 `CloudException` is **sealed**, with every subtype in `error/CloudException.kt`, so the mapper in `:core:data` switches over it
 exhaustively: a new subtype fails to compile there until it has a `RepositoryError`. Throw `CloudException.Unknown` for a
 failure nothing needs to tell apart; the base class cannot be instantiated.

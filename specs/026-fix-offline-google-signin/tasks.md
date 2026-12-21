@@ -125,7 +125,7 @@ the dialog shows the no-connection message; switch airplane mode off and sign in
 
 ### Device verification for User Story 1 (needs a device; the owner runs it)
 
-- [ ] T006 [US1] Run `quickstart.md` §2 (the bug's own steps, ten times at slightly different moments, then a retry with the
+- [X] T006 [US1] Run `quickstart.md` §2 (the bug's own steps, ten times at slightly different moments, then a retry with the
   network back), §3 (network already off before the tap: **record** what the user sees) and §5 (reauthentication before
   account deletion). Expected: the no-connection message each time, still signed out, a retry that signs in without
   restarting the app. If §3 shows "no Google account" while an account is on the device, add an entry to
@@ -153,7 +153,7 @@ Google account (no-account message); the same results as before the fix (`quicks
 
 ### Device verification for User Story 2
 
-- [ ] T008 [US2] Run `quickstart.md` §4 online: close the Google sheet without choosing (quiet cancel, no error), sign in
+- [X] T008 [US2] Run `quickstart.md` §4 online: close the Google sheet without choosing (quiet cancel, no error), sign in
   on a device or emulator with no Google account (the no-account message), and a normal sign-in (succeeds as before).
 
 **Checkpoint**: `./gradlew :core:cloud:testAndroidHostTest --console=plain -q` green. Propose a commit:
@@ -163,13 +163,13 @@ Google account (no-account message); the same results as before the fix (`quicks
 
 ## Phase 5: Polish and cross-cutting
 
-- [ ] T009 [P] In `core/cloud/CLAUDE.md`, section **Errors**, add one sentence: on Android a sign-in failure nothing
+- [X] T009 [P] In `core/cloud/CLAUDE.md`, section **Errors**, add one sentence: on Android a sign-in failure nothing
   classified becomes `CloudException.Connectivity` when the device is offline, because Credential Manager names no
   network exception, which is why `AndroidProviderAuth` reads the connection. Keep it an instruction, not a changelog
   (the rules in `CLAUDE.md`, "Directory-specific instructions").
-- [ ] T010 Run the full verification: `./gradlew test` (every module's host tests, `KoinGraphTest` included) and
+- [X] T010 Run the full verification: `./gradlew test` (every module's host tests, `KoinGraphTest` included) and
   `./gradlew :androidApp:assembleDebug`. Both green, no test deleted or weakened.
-- [ ] T011 iOS check, **Mac only, check and record, do not fix** (`quickstart.md` §6): signed out, Sign in with Apple,
+- [X] T011 iOS check, **Mac only, check and record, do not fix** (`quickstart.md` §6): signed out, Sign in with Apple,
   turn off the network right after confirming. If the message is the unexpected-error one, add an iOS entry to
   `docs/backlog.md`; this feature does not change iOS. Say plainly if it could not be run.
 - [ ] T012 Once T006 and T008 pass, delete the entry "Losing the network during a Google sign-in reports an unexpected
