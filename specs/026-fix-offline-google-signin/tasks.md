@@ -83,7 +83,7 @@ the dialog shows the no-connection message; switch airplane mode off and sign in
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] Create `CLOUD_TEST/error/ConnectivityFallbackTest.kt` (package
+- [X] T002 [US1] Create `CLOUD_TEST/error/ConnectivityFallbackTest.kt` (package
   `com.nikolasguillen.questlog.core.cloud.error`, JUnit4, backtick test names, the style of `FirebaseErrorClassifierTest`)
   with the offline cases:
   - a `CloudException.Unknown` with `isOnline = false` becomes a `CloudException.Connectivity` whose `cause` is the
@@ -95,7 +95,7 @@ the dialog shows the no-connection message; switch airplane mode off and sign in
 
 ### Implementation for User Story 1
 
-- [ ] T003 [P] [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, add `private fun isOnline(): Boolean` that reads the
+- [X] T003 [P] [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, add `private fun isOnline(): Boolean` that reads the
   connection from the `context` the class already receives:
   - `context.getSystemService(ConnectivityManager::class.java)`; a `null` manager means offline;
   - `activeNetwork` and its `getNetworkCapabilities(...)`; either `null` means offline;

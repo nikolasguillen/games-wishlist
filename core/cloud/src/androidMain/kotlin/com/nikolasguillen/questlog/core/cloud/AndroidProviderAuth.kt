@@ -1,6 +1,8 @@
 package com.nikolasguillen.questlog.core.cloud
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -76,5 +78,19 @@ internal class AndroidProviderAuth(
         }
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         return GoogleAuthProvider.credential(idToken, null)
+    }
+
+    /**
+     * Whether the device can reach the internet right now: an active network with both `INTERNET` and `VALIDATED`, the
+     * same test as `NetworkStatusProviderImpl.canReachInternet()` in `:core:common`. It is repeated here on purpose, to
+     * keep `:core:cloud` from depending on `:core:common` for five lines. A captive portal has `INTERNET` without
+     * `VALIDATED`, and a sign-in that fails there did fail for lack of a connection.
+     */
+    private fun isOnline(): Boolean {
+        val connectivityManager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 }
