@@ -55,7 +55,7 @@ No setup: no new module, dependency, plugin, flag or schema (plan, Technical Con
 
 **Purpose**: the one pure rule both stories depend on. Nothing calls it yet, so this phase changes no behaviour.
 
-- [ ] T001 Create `CLOUD_COMMON/error/ConnectivityFallback.kt` with
+- [X] T001 Create `CLOUD_COMMON/error/ConnectivityFallback.kt` with
   `internal fun Throwable.reclassifyWhenOffline(isOnline: Boolean): Throwable`, following
   `contracts/signin-failure-classification.md`:
   - when `isOnline` is `true`, return `this`;
