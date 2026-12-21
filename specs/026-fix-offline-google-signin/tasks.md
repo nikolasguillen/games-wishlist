@@ -143,7 +143,7 @@ Google account (no-account message); the same results as before the fix (`quicks
 
 ### Tests for User Story 2
 
-- [ ] T007 [P] [US2] Extend `CLOUD_TEST/error/ConnectivityFallbackTest.kt` (after T002, same file) with the pass-through
+- [X] T007 [P] [US2] Extend `CLOUD_TEST/error/ConnectivityFallbackTest.kt` (after T002, same file) with the pass-through
   cases, each asserting the **same instance** comes back (`assertSame`):
   - each of `SignInCancelled`, `NoAccount`, `Timeout`, `Unauthenticated`, `RecentLoginRequired`, `CredentialCollision`
     and `CredentialAlreadyLinked`, with `isOnline = false` **and** with `isOnline = true`;
