@@ -13,11 +13,14 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.nikolasguillen.questlog.core.cloud.error.CloudException
+import com.nikolasguillen.questlog.core.cloud.error.reclassifyWhenOffline
+import com.nikolasguillen.questlog.core.cloud.error.toCloudException
 import com.nikolasguillen.questlog.core.cloud.model.CloudProvider
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.AuthCredential
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Google through Credential Manager: the ID token it returns goes to GitLive. Google is the only method Android
@@ -33,18 +36,19 @@ internal class AndroidProviderAuth(
 
     private val auth get() = Firebase.auth
 
-    override suspend fun signIn(onAccountPicked: () -> Unit) {
+    override suspend fun signIn(onAccountPicked: () -> Unit) = withOfflineFallback {
         val credential = googleCredential()
         onAccountPicked()
         auth.signInWithCredential(credential)
+        Unit
     }
 
-    override suspend fun reauthenticate(onAccountPicked: () -> Unit): AppleGrant? {
+    override suspend fun reauthenticate(onAccountPicked: () -> Unit): AppleGrant? = withOfflineFallback {
         val user = auth.currentUser ?: throw CloudException.Unauthenticated("Nobody is signed in")
         val credential = googleCredential()
         onAccountPicked()
         user.reauthenticate(credential)
-        return null
+        null
     }
 
     // Google keeps no server-side grant for this app to revoke, and reauthenticate never returns one here.
@@ -78,6 +82,20 @@ internal class AndroidProviderAuth(
         }
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         return GoogleAuthProvider.credential(idToken, null)
+    }
+
+    /**
+     * Runs a whole sign-in step and, when it fails offline for a reason nothing classified, reports it as no connection.
+     *
+     * Both steps are covered, Credential Manager and then Firebase, because no log recorded which of them failed when
+     * the network dropped. The connection is read when the failure arrives, not when the sign-in starts.
+     */
+    private suspend fun <T> withOfflineFallback(block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw e.toCloudException().reclassifyWhenOffline(isOnline())
     }
 
     /**

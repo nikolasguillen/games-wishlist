@@ -103,7 +103,7 @@ the dialog shows the no-connection message; switch airplane mode off and sign in
   - KDoc says it is the same test as `NetworkStatusProviderImpl.canReachInternet()` in `:core:common`, repeated here on
     purpose to avoid a `:core:cloud` → `:core:common` edge (research R3, R5). No new permission: `ACCESS_NETWORK_STATE`
     is already in `androidApp/src/main/AndroidManifest.xml`.
-- [ ] T004 [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, add a private helper
+- [X] T004 [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, add a private helper
   `private suspend fun <T> withOfflineFallback(block: suspend () -> T): T` that runs `block` and, on an `Exception`:
   rethrows a `CancellationException` untouched, then throws `e.toCloudException().reclassifyWhenOffline(isOnline())`.
   - `toCloudException()` is the `internal` function in `core/cloud/src/mobileMain/.../error/FirebaseErrorClassifier.kt`,
@@ -111,7 +111,7 @@ the dialog shows the no-connection message; switch airplane mode off and sign in
   - `isOnline()` is read **once, when the failure is caught**, not when the sign-in starts (research R5).
   - A comment says why the whole body is wrapped: it is not known which step failed on the device (research R2).
   Depends on T001 and T003.
-- [ ] T005 [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, wrap the body of `signIn` and of `reauthenticate` in
+- [X] T005 [US1] In `CLOUD_ANDROID/AndroidProviderAuth.kt`, wrap the body of `signIn` and of `reauthenticate` in
   `withOfflineFallback { ... }`, so that both steps of each (`googleCredential()`, then `signInWithCredential` or
   `user.reauthenticate`) are covered. Leave `revokeApple` and `clearProviderState` unwrapped, and keep `googleCredential()`
   as it is: `NoCredentialException` stays `NoAccount` and a cancel stays `SignInCancelled` (research R6). Mind that
