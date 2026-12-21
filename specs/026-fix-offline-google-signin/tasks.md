@@ -172,7 +172,7 @@ Google account (no-account message); the same results as before the fix (`quicks
 - [X] T011 iOS check, **Mac only, check and record, do not fix** (`quickstart.md` §6): signed out, Sign in with Apple,
   turn off the network right after confirming. If the message is the unexpected-error one, add an iOS entry to
   `docs/backlog.md`; this feature does not change iOS. Say plainly if it could not be run.
-- [ ] T012 Once T006 and T008 pass, delete the entry "Losing the network during a Google sign-in reports an unexpected
+- [X] T012 Once T006 and T008 pass, delete the entry "Losing the network during a Google sign-in reports an unexpected
   error instead of no connection" from `docs/backlog.md` (`## Bugs`), with no "fixed in" note: the file's own rule.
 
 **Checkpoint**: propose the closing commit(s): `docs(cloud): note the offline sign-in fallback` for T009 and
